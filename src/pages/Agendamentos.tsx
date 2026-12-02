@@ -56,6 +56,7 @@ import { Calendar } from "@/components/ui/calendar";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { cn } from "@/lib/utils";
+import { ReturnAlertTimeline } from "@/components/ReturnAlertTimeline";
 import { DENTIST_VARS, dentistStyle } from "@/lib/dentist-colors";
 import { usePermissionsCtx } from "@/contexts/PermissionsContext";
 import { useToast } from "@/hooks/use-toast";
@@ -619,13 +620,16 @@ export default function Agendamentos() {
   const activeAlerts = useMemo(() => {
     const today = new Date(); today.setHours(0, 0, 0, 0);
     const in7Days = new Date(today); in7Days.setDate(today.getDate() + 7);
+    // Ciclo ativo (1º aviso → 2º aviso → lembrete mensal, até agendar):
+    // mostra quem já está no ciclo e quem vai entrar nos próximos 7 dias.
     return returnAlerts
       .filter(a => {
-        if (a.whatsappSent) return false;
-        const rd = new Date(a.returnDate); rd.setHours(0, 0, 0, 0);
-        return rd <= in7Days;
+        if ((a.status ?? 'ativo') !== 'ativo') return false;
+        if ((a.attemptsSent ?? 0) > 0) return true;
+        const next = a.nextSendAt ?? a.returnDate;
+        return new Date(next).getTime() <= in7Days.getTime() + 24 * 60 * 60 * 1000;
       })
-      .sort((a, b) => a.returnDate.getTime() - b.returnDate.getTime());
+      .sort((a, b) => (a.nextSendAt ?? a.returnDate).getTime() - (b.nextSendAt ?? b.returnDate).getTime());
   }, [returnAlerts]);
 
   const activeAppointments = useMemo(() => {
@@ -1442,6 +1446,7 @@ export default function Agendamentos() {
                               <p className="text-xs text-muted-foreground mt-1 truncate">{alert.notes}</p>
                             )}
                           </div>
+                          <ReturnAlertTimeline alert={alert} />
                           <div className="flex gap-1.5">
                             <Button
                               size="sm"
@@ -1449,7 +1454,7 @@ export default function Agendamentos() {
                               onClick={() => sendReturnAlertWhatsApp(alert.id)}
                             >
                               <MessageCircle className="h-3 w-3" />
-                              Enviar WhatsApp
+                              Enviar agora
                             </Button>
                             <AlertDialog>
                               <AlertDialogTrigger asChild>

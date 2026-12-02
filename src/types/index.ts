@@ -269,6 +269,12 @@ export interface ReturnAlert {
   whatsappSent: boolean;
   whatsappSentAt?: Date;
   createdAt: Date;
+  // Ciclo de lembretes (1º aviso → 2º aviso → lembrete mensal, até agendar)
+  status?: 'ativo' | 'agendado' | 'optout';
+  attemptsSent?: number;
+  lastSentAt?: Date;
+  nextSendAt?: Date;
+  sends?: { stage: number; sentAt: Date }[];
 }
 
 export interface Installment {

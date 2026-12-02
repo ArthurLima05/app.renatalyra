@@ -26,3 +26,12 @@ verify_jwt = false
 
 [functions.get-daily-summary]
 verify_jwt = false
+
+[functions.get-due-return-alerts]
+verify_jwt = false
+
+[functions.mark-return-alert-sent]
+verify_jwt = false
+
+[functions.return-alert-optout]
+verify_jwt = false

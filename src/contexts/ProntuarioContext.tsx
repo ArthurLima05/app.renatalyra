@@ -32,7 +32,7 @@ const ProntuarioProviderReal: React.FC<{ children: React.ReactNode }> = ({ child
   const [returnAlerts, setReturnAlerts] = useState<ReturnAlert[]>([]);
   const [treatmentPlans, setTreatmentPlans] = useState<TreatmentPlan[]>([]);
   const { toast } = useToast();
-  const { getPatientById, clinicSettings, updatePatient, loading: clinicLoading } = useClinic();
+  const { getPatientById, updatePatient } = useClinic();
 
   useEffect(() => {
     Promise.all([
@@ -45,33 +45,38 @@ const ProntuarioProviderReal: React.FC<{ children: React.ReactNode }> = ({ child
     ]);
   }, []);
 
-  // Auto-envio de alertas de retorno vencidos ao carregar o app
-  useEffect(() => {
-    if (clinicLoading || returnAlerts.length === 0) return;
-    const today = new Date(); today.setHours(0, 0, 0, 0);
-    const overdue = returnAlerts.filter(a => {
-      if (a.whatsappSent) return false;
-      const rd = new Date(a.returnDate); rd.setHours(0, 0, 0, 0);
-      return rd <= today;
-    });
-    overdue.forEach(a => sendReturnAlertWhatsApp(a.id));
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [clinicLoading]);
+  // Os envios dos alertas de retorno (1º aviso, 2º aviso, lembrete mensal) agora são feitos
+  // por um fluxo agendado no n8n, que roda de hora em hora — não dependem mais de alguém abrir o app.
+
+  const mapReturnAlert = (r: any, sends: { stage: number; sentAt: Date }[] = []): ReturnAlert => ({
+    id: r.id,
+    patientId: r.patient_id,
+    returnDate: new Date(r.return_date + 'T12:00:00'),
+    notes: r.notes ?? undefined,
+    whatsappSent: r.whatsapp_sent,
+    whatsappSentAt: r.whatsapp_sent_at ? new Date(r.whatsapp_sent_at) : undefined,
+    createdAt: new Date(r.created_at),
+    status: r.status ?? 'ativo',
+    attemptsSent: r.attempts_sent ?? 0,
+    lastSentAt: r.last_sent_at ? new Date(r.last_sent_at) : undefined,
+    nextSendAt: r.next_send_at ? new Date(r.next_send_at) : undefined,
+    sends,
+  });
 
   const loadReturnAlerts = async () => {
-    const { data, error } = await (supabase as any).from("return_alerts").select("*").order("return_date", { ascending: true });
-    if (error) { console.error("Error loading return alerts:", error); return; }
-    setReturnAlerts(
-      (data || []).map((r: any) => ({
-        id: r.id,
-        patientId: r.patient_id,
-        returnDate: new Date(r.return_date + 'T12:00:00'),
-        notes: r.notes ?? undefined,
-        whatsappSent: r.whatsapp_sent,
-        whatsappSentAt: r.whatsapp_sent_at ? new Date(r.whatsapp_sent_at) : undefined,
-        createdAt: new Date(r.created_at),
-      }))
-    );
+    const [alertsRes, sendsRes] = await Promise.all([
+      (supabase as any).from("return_alerts").select("*").order("return_date", { ascending: true }),
+      (supabase as any).from("return_alert_sends").select("alert_id, stage, sent_at").order("sent_at", { ascending: true }),
+    ]);
+    if (alertsRes.error) { console.error("Error loading return alerts:", alertsRes.error); return; }
+    // O histórico é opcional: se falhar, a lista continua funcionando (só sem as datas de cada etapa).
+    const sendsByAlert = new Map<string, { stage: number; sentAt: Date }[]>();
+    for (const s of sendsRes.data || []) {
+      const arr = sendsByAlert.get(s.alert_id) ?? [];
+      arr.push({ stage: s.stage, sentAt: new Date(s.sent_at) });
+      sendsByAlert.set(s.alert_id, arr);
+    }
+    setReturnAlerts((alertsRes.data || []).map((r: any) => mapReturnAlert(r, sendsByAlert.get(r.id))));
   };
 
   const loadAnamneseData = async () => {
@@ -430,14 +435,7 @@ const ProntuarioProviderReal: React.FC<{ children: React.ReactNode }> = ({ child
       toast({ title: "Erro ao criar alerta", description: error.message, variant: "destructive" });
       throw error;
     }
-    setReturnAlerts(prev => [...prev, {
-      id: data.id,
-      patientId: data.patient_id,
-      returnDate: new Date(data.return_date + 'T12:00:00'),
-      notes: data.notes ?? undefined,
-      whatsappSent: false,
-      createdAt: new Date(data.created_at),
-    }]);
+    setReturnAlerts(prev => [...prev, mapReturnAlert(data)]);
     toast({ title: "Alerta de retorno criado" });
   };
 
@@ -450,6 +448,8 @@ const ProntuarioProviderReal: React.FC<{ children: React.ReactNode }> = ({ child
     setReturnAlerts(prev => prev.filter(a => a.id !== id));
   };
 
+  // "Enviar agora": coloca o alerta na fila. O fluxo do n8n roda de hora em hora (9h às 17h)
+  // e envia o aviso que estiver na vez (1º aviso, 2º aviso ou lembrete mensal).
   const sendReturnAlertWhatsApp = async (id: string) => {
     const alert = returnAlerts.find(a => a.id === id);
     if (!alert) return;
@@ -465,51 +465,19 @@ const ProntuarioProviderReal: React.FC<{ children: React.ReactNode }> = ({ child
       return;
     }
 
-    const template = clinicSettings['msg_return_alert'] ?? 'Olá, {{nome_paciente}}! Aqui é a Clínica Renata Lyra. Que tal agendar um retorno?';
-    const message = template.replace('{{nome_paciente}}', patient.fullName);
-
-    let res: Response;
-    try {
-      res = await supabase.functions.invoke('trigger-return-alert', {
-        body: {
-          patientName: patient.fullName,
-          patientPhone: patient.phone,
-          returnDate: alert.returnDate.toISOString().split('T')[0],
-          notes: alert.notes ?? '',
-          message,
-        },
-      }) as unknown as Response;
-    } catch (e) {
-      console.error('Erro ao acionar alerta de retorno:', e);
-      toast({
-        title: 'WhatsApp não enviado',
-        description: `Não foi possível conectar ao servidor. Verifique sua conexão e tente novamente.`,
-        variant: 'destructive',
-      });
-      return;
-    }
-
-    const data = (res as any).data;
-    const error = (res as any).error;
-
-    if (error || !data?.success) {
-      const msg = error?.message ?? data?.error ?? 'Erro desconhecido';
-      console.error('Falha no alerta de retorno:', msg);
-      toast({
-        title: 'WhatsApp não enviado',
-        description: `Falha ao enviar alerta para ${patient.fullName}: ${msg}`,
-        variant: 'destructive',
-      });
-      return;
-    }
-
     const now = new Date();
-    await (supabase as any).from("return_alerts").update({
-      whatsapp_sent: true,
-      whatsapp_sent_at: now.toISOString(),
-    }).eq("id", id);
-    setReturnAlerts(prev => prev.map(a => a.id === id ? { ...a, whatsappSent: true, whatsappSentAt: now } : a));
-    toast({ title: '✅ Alerta enviado', description: `Mensagem de retorno disparada para ${patient.fullName}` });
+    const { error } = await (supabase as any).from("return_alerts")
+      .update({ next_send_at: now.toISOString(), status: 'ativo' })
+      .eq("id", id);
+    if (error) {
+      toast({ title: 'Não foi possível agendar o envio', description: error.message, variant: 'destructive' });
+      return;
+    }
+    setReturnAlerts(prev => prev.map(a => a.id === id ? { ...a, nextSendAt: now, status: 'ativo' } : a));
+    toast({
+      title: 'Envio agendado',
+      description: `${patient.fullName} entra na próxima rodada de envios (de hora em hora, das 9h às 17h).`,
+    });
   };
 
   const loadTreatmentPlans = async () => {
