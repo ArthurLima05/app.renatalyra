@@ -274,6 +274,7 @@ export interface ReturnAlert {
   attemptsSent?: number;
   lastSentAt?: Date;
   nextSendAt?: Date;
+  optedOutAt?: Date;
   sends?: { stage: number; sentAt: Date }[];
 }
 

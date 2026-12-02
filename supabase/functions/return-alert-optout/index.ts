@@ -63,12 +63,15 @@ Deno.serve(async (req) => {
     const ids = (patients ?? []).map((p: { id: string }) => p.id)
     if (ids.length === 0) return json({ success: true, updated: 0, patientName: '' })
 
-    const { data: updated, error: updError } = await supabase
-      .from('return_alerts')
-      .update({ status: 'optout' })
-      .in('patient_id', ids)
-      .eq('status', 'ativo')
-      .select('id')
+    const optOut = (fields: Record<string, unknown>) =>
+      supabase.from('return_alerts').update(fields).in('patient_id', ids).eq('status', 'ativo').select('id')
+
+    // Grava também a data do SAIR. Se a coluna opted_out_at ainda não existir no banco,
+    // registra só o status (o ciclo é encerrado do mesmo jeito).
+    let { data: updated, error: updError } = await optOut({ status: 'optout', opted_out_at: new Date().toISOString() })
+    if (updError && /opted_out_at/.test(updError.message)) {
+      ;({ data: updated, error: updError } = await optOut({ status: 'optout' }))
+    }
     if (updError) throw updError
 
     const count = updated?.length ?? 0

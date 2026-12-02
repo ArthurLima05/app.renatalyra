@@ -637,22 +637,32 @@ export default function Agendamentos() {
   // Filtro por etapa do ciclo e "Ver mais" da lista de alertas de retorno
   type AlertStage = 'primeiro' | 'segundo' | 'mensal';
   const ALERTS_VISIBLE = 4;
-  const [alertFilter, setAlertFilter] = useState<'todos' | AlertStage>('todos');
+  const [alertFilter, setAlertFilter] = useState<'todos' | AlertStage | 'optout'>('todos');
   const [showAllAlerts, setShowAllAlerts] = useState(false);
   // Etapa que vem a seguir para a paciente (0 avisos → 1º aviso; 1 → 2º aviso; 2+ → lembrete mensal)
   const alertStageOf = (a: (typeof returnAlerts)[number]): AlertStage => {
     const n = a.attemptsSent ?? (a.whatsappSent ? 1 : 0);
     return n === 0 ? 'primeiro' : n === 1 ? 'segundo' : 'mensal';
   };
+  // Quem respondeu SAIR: saiu do ciclo, mas fica registrado aqui (mais recentes primeiro)
+  const optoutAlerts = useMemo(
+    () => returnAlerts
+      .filter(a => a.status === 'optout')
+      .sort((a, b) => (b.optedOutAt ?? b.returnDate).getTime() - (a.optedOutAt ?? a.returnDate).getTime()),
+    [returnAlerts],
+  );
   const alertCounts = useMemo(() => ({
     todos: activeAlerts.length,
+    optout: optoutAlerts.length,
     primeiro: activeAlerts.filter(a => alertStageOf(a) === 'primeiro').length,
     segundo: activeAlerts.filter(a => alertStageOf(a) === 'segundo').length,
     mensal: activeAlerts.filter(a => alertStageOf(a) === 'mensal').length,
-  }), [activeAlerts]);
+  }), [activeAlerts, optoutAlerts]);
   const filteredAlerts = useMemo(
-    () => (alertFilter === 'todos' ? activeAlerts : activeAlerts.filter(a => alertStageOf(a) === alertFilter)),
-    [activeAlerts, alertFilter],
+    () => alertFilter === 'optout'
+      ? optoutAlerts
+      : alertFilter === 'todos' ? activeAlerts : activeAlerts.filter(a => alertStageOf(a) === alertFilter),
+    [activeAlerts, optoutAlerts, alertFilter],
   );
   const visibleAlerts = showAllAlerts ? filteredAlerts : filteredAlerts.slice(0, ALERTS_VISIBLE);
 
@@ -1435,13 +1445,14 @@ export default function Agendamentos() {
                 </CardTitle>
               </CardHeader>
               <CardContent className="pt-0">
-                {activeAlerts.length > 0 && (
+                {(activeAlerts.length > 0 || optoutAlerts.length > 0) && (
                   <div className="flex flex-wrap gap-1 mb-3">
                     {([
                       ['todos', 'Todos'],
                       ['primeiro', '1º aviso'],
                       ['segundo', '2º aviso'],
                       ['mensal', 'Mensal'],
+                      ['optout', 'Pediram para sair'],
                     ] as const).map(([key, label]) => (
                       <button
                         key={key}
@@ -1459,15 +1470,34 @@ export default function Agendamentos() {
                     ))}
                   </div>
                 )}
-                {activeAlerts.length === 0 ? (
-                  <p className="text-xs text-muted-foreground text-center py-4">Nenhum alerta pendente</p>
-                ) : filteredAlerts.length === 0 ? (
-                  <p className="text-xs text-muted-foreground text-center py-4">Nenhum alerta nesta etapa</p>
+                {filteredAlerts.length === 0 ? (
+                  <p className="text-xs text-muted-foreground text-center py-4">
+                    {alertFilter === 'todos' ? 'Nenhum alerta pendente' : 'Nenhum alerta nesta etapa'}
+                  </p>
                 ) : (
-                  <div className={cn("space-y-3", showAllAlerts && "max-h-[70vh] overflow-y-auto pr-1")}>
+                  <div className="space-y-3">
                     {visibleAlerts.map(alert => {
                       const alertPatient = getPatientById(alert.patientId);
                       if (!alertPatient) return null;
+                      if (alert.status === 'optout') {
+                        return (
+                          <div key={alert.id} className="rounded-lg border border-border p-3">
+                            <div
+                              className="min-w-0 cursor-pointer hover:opacity-75 transition-opacity"
+                              onClick={() => navigate(`/pacientes/${alertPatient.id}`)}
+                            >
+                              <p className="text-sm font-medium truncate">{alertPatient.fullName}</p>
+                              <p className="text-xs text-muted-foreground mt-0.5">
+                                Respondeu SAIR
+                                {alert.optedOutAt
+                                  ? ` em ${alert.optedOutAt.toLocaleDateString('pt-BR')} às ${alert.optedOutAt.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`
+                                  : ''}
+                              </p>
+                              <p className="text-[11px] text-muted-foreground">Não recebe mais os lembretes automáticos de retorno.</p>
+                            </div>
+                          </div>
+                        );
+                      }
                       const today = new Date(); today.setHours(0, 0, 0, 0);
                       const rd = new Date(alert.returnDate); rd.setHours(0, 0, 0, 0);
                       const diffDays = Math.round((rd.getTime() - today.getTime()) / 86400000);

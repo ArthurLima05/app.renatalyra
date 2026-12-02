@@ -60,6 +60,7 @@ const ProntuarioProviderReal: React.FC<{ children: React.ReactNode }> = ({ child
     attemptsSent: r.attempts_sent ?? 0,
     lastSentAt: r.last_sent_at ? new Date(r.last_sent_at) : undefined,
     nextSendAt: r.next_send_at ? new Date(r.next_send_at) : undefined,
+    optedOutAt: r.opted_out_at ? new Date(r.opted_out_at) : undefined,
     sends,
   });
 
