@@ -31,7 +31,8 @@ const MAX_COMPROVANTES = 2;
 function buildCobrancaLink(phone: string | undefined, fullName: string, amount: number, number: number, total: number, dueDate: Date) {
   const digits = (phone ?? '').replace(/\D/g, '');
   if (digits.length < 10) return null;
-  const to = digits.length <= 11 ? `55${digits}` : digits;
+  // Só completa com 55 números brasileiros salvos sem DDI; internacionais (+1, +33...) já vêm com DDI.
+  const to = digits.length === 10 || (digits.length === 11 && digits[2] === '9') ? `55${digits}` : digits;
   const firstName = fullName.trim().split(/\s+/)[0] ?? '';
   const text =
     `Olá ${firstName}, tudo bem? Aqui é do Consultório Dra. Renata Lyra.\n\n` +
