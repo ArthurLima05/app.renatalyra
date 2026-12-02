@@ -45,14 +45,12 @@ export function buildReturnAlertSteps(alert: ReturnAlert, now = new Date()): Ste
   const monthlyCount = monthlySends.length;
 
   const next = alert.nextSendAt;
-  const isFuture = !!next && next.getTime() > now.getTime();
-  const moment = next && isFuture ? sendMoment(next) : undefined;
-  const nextText = next
-    ? moment
-      ? `${fmtDate(moment.date)} às ${moment.hour}h`
-      : 'na próxima rodada de envios'
-    : undefined;
-  const nextLabel = nextText && isFuture ? `envio em ${nextText}` : nextText;
+  // Se o horário gravado já passou (alerta na vez, esperando a rodada), a mensagem sai na
+  // próxima rodada a partir de agora — por isso contamos a partir de "agora + 1 min".
+  const base = next && next.getTime() > now.getTime() ? next : new Date(now.getTime() + 60 * 1000);
+  const moment = next ? sendMoment(base) : undefined;
+  const nextText = moment ? `${fmtDate(moment.date)} às ${moment.hour}h` : undefined;
+  const nextLabel = nextText ? `envio em ${nextText}` : undefined;
 
   const steps: Step[] = [];
 
