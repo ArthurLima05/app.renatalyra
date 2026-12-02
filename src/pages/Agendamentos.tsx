@@ -24,6 +24,8 @@ import {
   Stethoscope,
   Bell,
   MessageCircle,
+  ChevronDown,
+  ChevronUp,
 } from "lucide-react";
 import {
   Dialog,
@@ -631,6 +633,28 @@ export default function Agendamentos() {
       })
       .sort((a, b) => (a.nextSendAt ?? a.returnDate).getTime() - (b.nextSendAt ?? b.returnDate).getTime());
   }, [returnAlerts]);
+
+  // Filtro por etapa do ciclo e "Ver mais" da lista de alertas de retorno
+  type AlertStage = 'primeiro' | 'segundo' | 'mensal';
+  const ALERTS_VISIBLE = 4;
+  const [alertFilter, setAlertFilter] = useState<'todos' | AlertStage>('todos');
+  const [showAllAlerts, setShowAllAlerts] = useState(false);
+  // Etapa que vem a seguir para a paciente (0 avisos → 1º aviso; 1 → 2º aviso; 2+ → lembrete mensal)
+  const alertStageOf = (a: (typeof returnAlerts)[number]): AlertStage => {
+    const n = a.attemptsSent ?? (a.whatsappSent ? 1 : 0);
+    return n === 0 ? 'primeiro' : n === 1 ? 'segundo' : 'mensal';
+  };
+  const alertCounts = useMemo(() => ({
+    todos: activeAlerts.length,
+    primeiro: activeAlerts.filter(a => alertStageOf(a) === 'primeiro').length,
+    segundo: activeAlerts.filter(a => alertStageOf(a) === 'segundo').length,
+    mensal: activeAlerts.filter(a => alertStageOf(a) === 'mensal').length,
+  }), [activeAlerts]);
+  const filteredAlerts = useMemo(
+    () => (alertFilter === 'todos' ? activeAlerts : activeAlerts.filter(a => alertStageOf(a) === alertFilter)),
+    [activeAlerts, alertFilter],
+  );
+  const visibleAlerts = showAllAlerts ? filteredAlerts : filteredAlerts.slice(0, ALERTS_VISIBLE);
 
   const activeAppointments = useMemo(() => {
     const now = new Date();
@@ -1411,11 +1435,37 @@ export default function Agendamentos() {
                 </CardTitle>
               </CardHeader>
               <CardContent className="pt-0">
+                {activeAlerts.length > 0 && (
+                  <div className="flex flex-wrap gap-1 mb-3">
+                    {([
+                      ['todos', 'Todos'],
+                      ['primeiro', '1º aviso'],
+                      ['segundo', '2º aviso'],
+                      ['mensal', 'Mensal'],
+                    ] as const).map(([key, label]) => (
+                      <button
+                        key={key}
+                        type="button"
+                        onClick={() => { setAlertFilter(key); setShowAllAlerts(false); }}
+                        className={cn(
+                          "rounded-full border px-2 py-0.5 text-[11px] transition-colors",
+                          alertFilter === key
+                            ? "border-primary bg-primary text-primary-foreground"
+                            : "border-border text-muted-foreground hover:bg-secondary/60",
+                        )}
+                      >
+                        {label} <span className="opacity-80">{alertCounts[key]}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
                 {activeAlerts.length === 0 ? (
                   <p className="text-xs text-muted-foreground text-center py-4">Nenhum alerta pendente</p>
+                ) : filteredAlerts.length === 0 ? (
+                  <p className="text-xs text-muted-foreground text-center py-4">Nenhum alerta nesta etapa</p>
                 ) : (
-                  <div className="space-y-3">
-                    {activeAlerts.map(alert => {
+                  <div className={cn("space-y-3", showAllAlerts && "max-h-[70vh] overflow-y-auto pr-1")}>
+                    {visibleAlerts.map(alert => {
                       const alertPatient = getPatientById(alert.patientId);
                       if (!alertPatient) return null;
                       const today = new Date(); today.setHours(0, 0, 0, 0);
@@ -1484,6 +1534,18 @@ export default function Agendamentos() {
                         </div>
                       );
                     })}
+                    {filteredAlerts.length > ALERTS_VISIBLE && (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="w-full h-8 text-xs gap-1 text-muted-foreground"
+                        onClick={() => setShowAllAlerts(v => !v)}
+                      >
+                        {showAllAlerts
+                          ? (<><ChevronUp className="h-3.5 w-3.5" />Ver menos</>)
+                          : (<><ChevronDown className="h-3.5 w-3.5" />Ver mais ({filteredAlerts.length - ALERTS_VISIBLE})</>)}
+                      </Button>
+                    )}
                   </div>
                 )}
               </CardContent>
