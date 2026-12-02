@@ -3,7 +3,23 @@ import { cn } from '@/lib/utils';
 import type { ReturnAlert } from '@/types';
 
 const fmtDate = (d: Date) => d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' });
-const fmtTime = (d: Date) => d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+
+// O fluxo do n8n envia de hora em hora, das 9h às 17h (Recife). O alerta "entra na fila" no
+// horário gravado (ex.: 11:19), mas a mensagem só sai na rodada seguinte (12h). Se entrar depois
+// das 17h, sai às 9h do dia seguinte. Aqui calculamos o dia e a hora em que ela realmente sai.
+const FIRST_ROUND_HOUR = 9;
+const LAST_ROUND_HOUR = 17;
+function sendMoment(d: Date): { date: Date; hour: number } {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    hour: 'numeric', minute: 'numeric', hourCycle: 'h23', timeZone: 'America/Recife',
+  }).formatToParts(d);
+  const hour = Number(parts.find((p) => p.type === 'hour')?.value ?? 0);
+  const minute = Number(parts.find((p) => p.type === 'minute')?.value ?? 0);
+  const roundHour = minute > 0 ? hour + 1 : hour;
+  if (roundHour < FIRST_ROUND_HOUR) return { date: d, hour: FIRST_ROUND_HOUR };
+  if (roundHour > LAST_ROUND_HOUR) return { date: new Date(d.getTime() + 24 * 60 * 60 * 1000), hour: FIRST_ROUND_HOUR };
+  return { date: d, hour: roundHour };
+}
 
 type StepState = 'done' | 'next' | 'future';
 
@@ -29,11 +45,14 @@ export function buildReturnAlertSteps(alert: ReturnAlert, now = new Date()): Ste
   const monthlyCount = monthlySends.length;
 
   const next = alert.nextSendAt;
+  const isFuture = !!next && next.getTime() > now.getTime();
+  const moment = next && isFuture ? sendMoment(next) : undefined;
   const nextText = next
-    ? next.getTime() <= now.getTime()
-      ? 'na próxima rodada de envios'
-      : `${fmtDate(next)} às ${fmtTime(next)}`
+    ? moment
+      ? `${fmtDate(moment.date)} às ${moment.hour}h`
+      : 'na próxima rodada de envios'
     : undefined;
+  const nextLabel = nextText && isFuture ? `envio em ${nextText}` : nextText;
 
   const steps: Step[] = [];
 
@@ -42,7 +61,7 @@ export function buildReturnAlertSteps(alert: ReturnAlert, now = new Date()): Ste
     const d = sentAt(1) ?? (attempts === 1 ? alert.lastSentAt : undefined) ?? alert.whatsappSentAt;
     steps.push({ key: 's1', label: 'Primeiro aviso', state: 'done', detail: d ? `enviado em ${fmtDate(d)}` : 'enviado' });
   } else {
-    steps.push({ key: 's1', label: 'Primeiro aviso', state: 'next', detail: nextText });
+    steps.push({ key: 's1', label: 'Primeiro aviso', state: 'next', detail: nextLabel });
   }
 
   // 2º aviso
@@ -50,7 +69,7 @@ export function buildReturnAlertSteps(alert: ReturnAlert, now = new Date()): Ste
     const d = sentAt(2) ?? (attempts === 2 ? alert.lastSentAt : undefined);
     steps.push({ key: 's2', label: 'Segundo aviso', state: 'done', detail: d ? `enviado em ${fmtDate(d)}` : 'enviado' });
   } else if (attempts === 1) {
-    steps.push({ key: 's2', label: 'Segundo aviso', state: 'next', detail: nextText });
+    steps.push({ key: 's2', label: 'Segundo aviso', state: 'next', detail: nextLabel });
   } else {
     steps.push({ key: 's2', label: 'Segundo aviso', state: 'future', detail: '7 dias depois do primeiro' });
   }
@@ -62,7 +81,7 @@ export function buildReturnAlertSteps(alert: ReturnAlert, now = new Date()): Ste
       key: 's3',
       label: monthlyCount > 0 ? `Lembrete mensal (${monthlyCount} enviado${monthlyCount !== 1 ? 's' : ''})` : 'Lembrete mensal',
       state: 'next',
-      detail: [last ? `último em ${fmtDate(last)}` : null, nextText ? `próximo: ${nextText}` : null].filter(Boolean).join(' · '),
+      detail: [last ? `último em ${fmtDate(last)}` : null, nextText ? `próximo envio: ${nextText}` : null].filter(Boolean).join(' · '),
     });
   } else {
     steps.push({ key: 's3', label: 'Lembrete mensal', state: 'future', detail: 'todo mês, até agendar' });
