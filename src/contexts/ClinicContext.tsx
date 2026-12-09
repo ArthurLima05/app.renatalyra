@@ -1047,7 +1047,7 @@ const ClinicProviderReal: React.FC<{ children: React.ReactNode }> = ({ children 
   }, [appointments, sessions, installments, patients, loading]);
 
   const addPatient = async (patient: Omit<Patient, "id" | "createdAt">) => {
-    const { error } = await supabase.from("patients").insert({
+    const { data, error } = await supabase.from("patients").insert({
       full_name: patient.fullName,
       phone: patient.phone,
       email: patient.email,
@@ -1066,7 +1066,7 @@ const ClinicProviderReal: React.FC<{ children: React.ReactNode }> = ({ children 
       responsible_cpf: patient.responsibleCpf,
       address: patient.address,
       profession: patient.profession,
-    } as any);
+    } as any).select("id").single();
 
     if (error) {
       toast({ title: "Erro ao adicionar paciente", description: error.message, variant: "destructive" });
@@ -1074,6 +1074,7 @@ const ClinicProviderReal: React.FC<{ children: React.ReactNode }> = ({ children 
     }
 
     toast({ title: "Paciente adicionado com sucesso" });
+    return data.id as string;
   };
 
   const updatePatient = async (id: string, patient: Partial<Patient>) => {

@@ -23,6 +23,8 @@ import logoUrl from '@/assets/LightLogo.svg';
 import simboloUrl from '@/assets/SimboloDourado.svg';
 import { Switch } from '@/components/ui/switch';
 import { PhoneInput, formatPhoneDisplay } from '@/components/ui/phone-input';
+import { WhatsAppLink } from '@/components/WhatsAppLink';
+import { NewAppointmentDialog } from '@/components/NewAppointmentDialog';
 import { Odontograma } from '@/components/Odontograma';
 import { PatientPhotos } from '@/components/PatientPhotos';
 import { PatientAnamnese } from '@/components/PatientAnamnese';
@@ -66,7 +68,6 @@ const ProntuarioPaciente = () => {
     addSession,
     updateSession,
     deleteSession,
-    addAppointment,
     installments,
     updateInstallment,
     appointments,
@@ -112,35 +113,6 @@ const ProntuarioPaciente = () => {
     if (win) { win.document.write(html); win.document.close(); }
   };
 
-  // Gera horários de 30 em 30 minutos das 8h às 18h
-  const generateTimeSlots = () => {
-    const slots = [];
-    for (let hour = 8; hour <= 18; hour++) {
-      slots.push(`${hour.toString().padStart(2, '0')}:00`);
-      if (hour < 18) {
-        slots.push(`${hour.toString().padStart(2, '0')}:30`);
-      }
-    }
-    return slots;
-  };
-
-  // Verifica se um horário está ocupado
-  const isTimeSlotOccupied = (date: string, time: string) => {
-    if (!date) return false;
-    const selectedDate = new Date(date);
-    return appointments.some((app) => {
-      const appDate = new Date(app.date);
-      return (
-        appDate.getFullYear() === selectedDate.getFullYear() &&
-        appDate.getMonth() === selectedDate.getMonth() &&
-        appDate.getDate() === selectedDate.getDate() &&
-        app.time === time &&
-        app.status !== 'cancelado'
-      );
-    });
-  };
-
-  const timeSlots = generateTimeSlots();
 
   const [cadastroData, setCadastroData] = useState({
     fullName: patient?.fullName ?? '',
@@ -195,15 +167,11 @@ const ProntuarioPaciente = () => {
       setCadastroSaving(false);
     }
   };
-  const [isAppointmentOpen, setIsAppointmentOpen] = useState(false);
   const [isDeletingPatient, setIsDeletingPatient] = useState(false);
   const [deletingSessionId, setDeletingSessionId] = useState<string | null>(null);
-  const [appointmentData, setAppointmentData] = useState({
-    date: '',
-    time: '',
-  });
   const [observations, setObservations] = useState(patient?.notes || '');
   const [expandedSessionId, setExpandedSessionId] = useState<string | null>(null);
+
 
   // Toggle feedback — estado local para evitar flickering
   const [feedbackEnabled, setFeedbackEnabled] = useState(!(patient?.feedbackGiven ?? false));
@@ -327,46 +295,6 @@ const ProntuarioPaciente = () => {
     }
   };
 
-  const handleAppointmentSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (id && patient) {
-      const renataLyra = professionals.find((p) => p.name === "Renata Lyra");
-
-      if (!renataLyra) {
-        toast({ 
-          title: 'Erro', 
-          description: 'Profissional não encontrado',
-          variant: 'destructive'
-        });
-        return;
-      }
-
-      const appointmentDate = new Date(appointmentData.date + 'T12:00:00');
-      
-      addAppointment({
-        patientId: id,
-        patientName: patient.fullName,
-        professionalId: renataLyra.id,
-        date: appointmentDate,
-        time: appointmentData.time,
-        status: 'agendado',
-      });
-
-      setAppointmentData({
-        date: '',
-        time: '',
-      });
-      setIsAppointmentOpen(false);
-      
-      toast({ 
-        title: 'Sucesso', 
-        description: 'Agendamento criado com sucesso'
-      });
-      
-      navigate('/');
-    }
-  };
-
   const handleSaveObservations = () => {
     if (id) {
       updatePatient(id, { notes: observations });
@@ -439,15 +367,18 @@ const ProntuarioPaciente = () => {
       </Button>
 
       <Card className="relative">
-        <Button
-          variant="ghost"
-          size="icon"
-          disabled={!canDelete('pacientes')}
-          onClick={() => setIsDeletingPatient(true)}
-          className="absolute top-3 right-3 h-8 w-8 text-muted-foreground hover:text-destructive transition-colors z-10"
-        >
-          <Trash2 className="h-4 w-4" />
-        </Button>
+        <div className="absolute top-3 right-3 z-10 flex items-center gap-1">
+          <WhatsAppLink phone={patient.phone} name={patient.fullName} />
+          <Button
+            variant="ghost"
+            size="icon"
+            disabled={!canDelete('pacientes')}
+            onClick={() => setIsDeletingPatient(true)}
+            className="h-8 w-8 text-muted-foreground hover:text-destructive transition-colors"
+          >
+            <Trash2 className="h-4 w-4" />
+          </Button>
+        </div>
 
         <CardContent className="pt-6 pb-4">
           {/* Topo: avatar + info — coluna centrada no mobile, linha no desktop */}
@@ -596,116 +527,15 @@ const ProntuarioPaciente = () => {
                 </DialogContent>
               </Dialog>
 
-              <Dialog open={isAppointmentOpen} onOpenChange={setIsAppointmentOpen}>
-                <DialogTrigger asChild>
-                  <Button size="sm" className="gap-2 w-full">
+              <NewAppointmentDialog
+                fixedPatientId={patient.id}
+                trigger={
+                  <Button size="sm" className="gap-2 w-full" disabled={!canCreate('agenda')}>
                     <Calendar className="h-4 w-4" />
                     <span>Agendar Consulta</span>
                   </Button>
-                </DialogTrigger>
-                <DialogContent className="w-[calc(100%-2rem)] max-w-[500px] rounded-xl">
-                  <DialogHeader>
-                    <DialogTitle>Agendar Consulta</DialogTitle>
-                    <DialogDescription>
-                      Criar um novo agendamento para {patient.fullName}
-                    </DialogDescription>
-                  </DialogHeader>
-                  <form onSubmit={handleAppointmentSubmit} className="space-y-4">
-                    <div>
-                      <Label htmlFor="patientName">Paciente</Label>
-                      <Input
-                        id="patientName"
-                        type="text"
-                        value={patient.fullName}
-                        disabled
-                        className="bg-muted"
-                      />
-                    </div>
-                    <div className="space-y-2">
-                      <Label>Data da Consulta *</Label>
-                      <Popover>
-                        <PopoverTrigger asChild>
-                          <Button
-                            variant="outline"
-                            className={cn(
-                              "w-full justify-start text-left font-normal",
-                              !appointmentData.date && "text-muted-foreground"
-                            )}
-                          >
-                            <Calendar className="mr-2 h-4 w-4" />
-                            {appointmentData.date ? format(new Date(appointmentData.date + 'T12:00:00'), "PPP", { locale: ptBR }) : "Selecione a data"}
-                          </Button>
-                        </PopoverTrigger>
-                        <PopoverContent className="w-auto p-0" align="start">
-                          <CalendarComponent
-                            mode="single"
-                            selected={appointmentData.date ? new Date(appointmentData.date + 'T12:00:00') : undefined}
-                            onSelect={(date) => {
-                              if (date) {
-                                setAppointmentData({
-                                  ...appointmentData,
-                                  date: format(date, 'yyyy-MM-dd'),
-                                  time: '',
-                                });
-                              }
-                            }}
-                            disabled={(date) => date < new Date(new Date().setHours(0, 0, 0, 0))}
-                            initialFocus
-                            locale={ptBR}
-                            className="p-3 pointer-events-auto"
-                            modifiers={{
-                              today: new Date(),
-                            }}
-                            modifiersClassNames={{
-                              today: "bg-gray-500 text-white font-semibold rounded-md",
-                            }}
-                          />
-                        </PopoverContent>
-                      </Popover>
-                    </div>
-
-                    {appointmentData.date && (
-                      <div className="space-y-2">
-                        <Label>Horário Disponível *</Label>
-                        <div className="grid grid-cols-3 gap-2 max-h-[300px] overflow-y-auto p-2 border rounded-lg">
-                          {timeSlots.map((slot) => {
-                            const isOccupied = isTimeSlotOccupied(appointmentData.date, slot);
-                            const isSelected = appointmentData.time === slot;
-
-                            return (
-                              <Button
-                                key={slot}
-                                type="button"
-                                variant={isSelected ? "default" : "outline"}
-                                size="sm"
-                                disabled={isOccupied}
-                                onClick={() => setAppointmentData({ ...appointmentData, time: slot })}
-                                className={cn(
-                                  "relative transition-all",
-                                  isOccupied && "opacity-40 cursor-not-allowed",
-                                  isSelected && "ring-2 ring-primary ring-offset-2"
-                                )}
-                              >
-                                {slot}
-                              </Button>
-                            );
-                          })}
-                        </div>
-                        {!appointmentData.time && <p className="text-xs text-muted-foreground">Selecione um horário disponível</p>}
-                      </div>
-                    )}
-
-                    <div className="flex justify-end gap-2">
-                      <Button type="button" variant="outline" onClick={() => setIsAppointmentOpen(false)}>
-                        Cancelar
-                      </Button>
-                      <Button type="submit" disabled={!appointmentData.time}>
-                        Agendar
-                      </Button>
-                    </div>
-                  </form>
-                </DialogContent>
-              </Dialog>
+                }
+              />
             </div>
         </CardContent>
       </Card>

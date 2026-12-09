@@ -138,8 +138,10 @@ export const DemoClinicProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   };
 
   const addPatient = async (patient: Omit<Patient, "id" | "createdAt">) => {
-    setPatients((prev) => [{ ...patient, id: uid(), createdAt: new Date() }, ...prev]);
+    const id = uid();
+    setPatients((prev) => [{ ...patient, id, createdAt: new Date() }, ...prev]);
     toast({ title: "Paciente adicionado com sucesso" });
+    return id;
   };
 
   const updatePatient = async (id: string, patient: Partial<Patient>) => {

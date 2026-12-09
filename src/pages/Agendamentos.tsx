@@ -59,7 +59,9 @@ import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { cn } from "@/lib/utils";
 import { ReturnAlertTimeline } from "@/components/ReturnAlertTimeline";
-import { DENTIST_VARS, dentistStyle } from "@/lib/dentist-colors";
+import { NewAppointmentDialog } from "@/components/NewAppointmentDialog";
+import { DENTIST_VARS, dentistStyle, normalizeDentistName } from "@/lib/dentist-colors";
+import { TIME_SLOTS, DURATION_OPTIONS, slotsOverlap, hasFreeSlot } from "@/lib/agenda";
 import { usePermissionsCtx } from "@/contexts/PermissionsContext";
 import { useToast } from "@/hooks/use-toast";
 
@@ -75,22 +77,6 @@ const MONTH_NAMES = [
 ];
 
 const SLOT_HEIGHT = 52; // px por slot de 30 min
-
-const TIME_SLOTS: string[] = [];
-for (let h = 8; h <= 18; h++) {
-  TIME_SLOTS.push(`${String(h).padStart(2, "0")}:00`);
-  if (h < 18) TIME_SLOTS.push(`${String(h).padStart(2, "0")}:30`);
-}
-
-const DURATION_OPTIONS = [
-  { value: 1, label: "30 min" },
-  { value: 2, label: "1h" },
-  { value: 3, label: "1h30" },
-  { value: 4, label: "2h" },
-  { value: 5, label: "2h30" },
-  { value: 6, label: "3h" },
-];
-
 
 const durationLabel = (d: number) => DURATION_OPTIONS.find((o) => o.value === d)?.label ?? `${d * 30} min`;
 
@@ -146,14 +132,6 @@ function layoutAppointments(apps: Appointment[]): Array<{ app: Appointment; left
     }, 1);
     return { app, left: colAssigned[i] / localCols, width: 1 / localCols };
   });
-}
-
-// Verifica sobreposição considerando duração
-function slotsOverlap(
-  aStart: number, aDuration: number,
-  bStart: number, bDuration: number
-) {
-  return aStart < bStart + bDuration && aStart + aDuration > bStart;
 }
 
 // ─── Dialog de exclusão com opção de notificar ───────────────────────────────
@@ -284,22 +262,17 @@ function AppointmentDetailCard({
     }
   };
 
-  const isSlotAvailable = (slot: string, slotDuration: number = newDuration) => {
-    const targetStart = TIME_SLOTS.indexOf(slot);
-    if (targetStart === -1) return false;
-    if (targetStart + slotDuration > TIME_SLOTS.length) return false;
-    return !allAppointments.some((a) => {
-      if (a.id === appointment.id) return false;
-      if (a.status === "cancelado") return false;
-      if (a.professionalId !== appointment.professionalId) return false;
-      if (new Date(a.date).toDateString() !== newDate.toDateString()) return false;
-      const aStart = TIME_SLOTS.indexOf(a.time);
-      if (aStart === -1) return false;
-      return slotsOverlap(targetStart, slotDuration, aStart, a.duration ?? 1);
+  const isSlotAvailable = (slot: string, slotDuration: number = newDuration) =>
+    hasFreeSlot(allAppointments, {
+      date: newDate, time: slot, duration: slotDuration,
+      professionalId: appointment.professionalId, excludeId: appointment.id,
     });
-  };
+
+  // O horário escolhido pode ficar ocupado depois de trocar a data ou a duração.
+  const timeConflict = !isSlotAvailable(newTime, newDuration);
 
   const handleSaveTime = async () => {
+    if (timeConflict) return;
     setSaving(true);
     try {
       await updateAppointmentTime(appointment.id, newDate, newTime, newDuration);
@@ -416,7 +389,7 @@ function AppointmentDetailCard({
                   const available = isSlotAvailable(slot, newDuration);
                   return (
                     <Button key={slot} type="button"
-                      variant={newTime === slot ? "default" : "outline"} size="sm"
+                      variant={newTime === slot && available ? "default" : "outline"} size="sm"
                       disabled={!available}
                       className={cn("text-xs h-7", !available && "opacity-40 cursor-not-allowed")}
                       onClick={() => setNewTime(slot)}
@@ -428,8 +401,14 @@ function AppointmentDetailCard({
               </div>
             </div>
 
+            {timeConflict && (
+              <p className="text-xs text-destructive">
+                {newTime} não comporta {durationLabel(newDuration)} nesse dia. Escolha outro horário.
+              </p>
+            )}
+
             <div className="flex gap-2">
-              <Button size="sm" onClick={handleSaveTime} disabled={saving} className="flex-1">
+              <Button size="sm" onClick={handleSaveTime} disabled={saving || timeConflict} className="flex-1">
                 {saving ? "Salvando..." : "Salvar"}
               </Button>
               <Button size="sm" variant="outline" onClick={() => setEditingTime(false)}>Cancelar</Button>
@@ -537,6 +516,7 @@ function AppointmentDetailCard({
 // ─── Componente principal ────────────────────────────────────────────────────
 export default function Agendamentos() {
   const navigate = useNavigate();
+  const { toast } = useToast();
   const {
     appointments,
     patients,
@@ -556,12 +536,11 @@ export default function Agendamentos() {
 
   const { returnAlerts, deleteReturnAlert, sendReturnAlertWhatsApp } = useProntuario();
 
-  const [isOpen, setIsOpen] = useState(false);
   const [mainTab, setMainTab] = useState<MainTab>("agendamentos");
+  // Horário clicado no calendário: abre o novo agendamento já preenchido.
+  const [quickSlot, setQuickSlot] = useState<{ date: string; time: string } | null>(null);
   const [faltaDialogAppointmentId, setFaltaDialogAppointmentId] = useState<string | null>(null);
   const [dateFilter, setDateFilter] = useState<DateFilter>("dia");
-  const [searchOpen, setSearchOpen] = useState(false);
-  const [isSubmitting, setIsSubmitting] = useState(false);
   const [showFilters, setShowFilters] = useState(false);
   const [customStartDate, setCustomStartDate] = useState<Date | undefined>(undefined);
   const [customEndDate, setCustomEndDate] = useState<Date | undefined>(undefined);
@@ -581,41 +560,12 @@ export default function Agendamentos() {
     }
   }, [searchParams, appointments]);
 
-  const [formData, setFormData] = useState({
-    patientId: "",
-    professionalId: myProfessionalId ?? "",
-    date: "",
-    time: "",
-    duration: 1,
-    isEncaixe: false,
-  });
-
-  // Verifica disponibilidade por dentista — mesmo horário é permitido para dentistas diferentes
-  const isSlotAvailable = (date: string, time: string, duration: number = 1, professionalId?: string, excludeId?: string) => {
-    if (!date) return true;
-    const targetStart = TIME_SLOTS.indexOf(time);
-    if (targetStart === -1) return false;
-    if (targetStart + duration > TIME_SLOTS.length) return false;
-    const dateStr = new Date(date + 'T12:00:00').toDateString();
-    return !appointments.some((app) => {
-      if (excludeId && app.id === excludeId) return false;
-      if (app.status === "cancelado") return false;
-      if (professionalId && app.professionalId !== professionalId) return false;
-      if (new Date(app.date).toDateString() !== dateStr) return false;
-      const appStart = TIME_SLOTS.indexOf(app.time);
-      if (appStart === -1) return false;
-      return slotsOverlap(targetStart, duration, appStart, app.duration ?? 1);
-    });
-  };
-
   const [historyFilters, setHistoryFilters] = useState({
     patientName: "",
     dateFrom: "",
     dateTo: "",
     status: "all" as AppointmentStatus | "all",
   });
-
-  const selectedPatient = patients.find((p) => p.id === formData.patientId);
 
   const { canCreate, canEdit, canDelete } = usePermissionsCtx();
 
@@ -772,28 +722,6 @@ export default function Agendamentos() {
     return `${format(s, "d MMM", { locale: ptBR })} – ${format(e, "d MMM yyyy", { locale: ptBR })}`;
   }, [weekDays]);
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!selectedPatient || !formData.patientId || !formData.professionalId || isSubmitting) return;
-    if (formData.date && isHoliday(new Date(formData.date + 'T12:00:00'))) return;
-    setIsSubmitting(true);
-    try {
-      await addAppointment({
-        patientId: selectedPatient.id,
-        patientName: selectedPatient.fullName,
-        professionalId: formData.professionalId,
-        date: new Date(formData.date + 'T12:00:00'),
-        time: formData.time,
-        duration: formData.duration,
-        status: "agendado",
-      });
-      setIsOpen(false);
-      setFormData({ patientId: "", professionalId: myProfessionalId ?? "", date: "", time: "", duration: 1, isEncaixe: false });
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
   const getStatusBadge = (status: AppointmentStatus) => {
     const variants: Record<AppointmentStatus, "default" | "secondary" | "destructive" | "outline"> = {
       agendado: "outline", confirmado: "default", realizado: "secondary",
@@ -833,6 +761,28 @@ export default function Agendamentos() {
         )}
       </div>
     );
+  };
+
+  // Dentista padrão ao clicar no calendário: a própria pessoa (se for dentista) ou a Dra. Renata.
+  const quickProfessionalId =
+    myProfessionalId ||
+    professionals.find((p) => normalizeDentistName(p.name) === "renata lyra")?.id ||
+    "";
+
+  const handleSlotClick = (day: Date, time: string) => {
+    if (!canCreate('agenda')) return;
+    const today = new Date(); today.setHours(0, 0, 0, 0);
+    if (day < today) return;
+    const holiday = isHoliday(day);
+    if (holiday) {
+      toast({ title: "Agenda fechada", description: `Feriado: ${holiday.name}` });
+      return;
+    }
+    if (!hasFreeSlot(appointments, { date: day, time, duration: 1, professionalId: quickProfessionalId })) {
+      toast({ title: "Horário ocupado", description: "Esse horário já tem consulta para esse dentista." });
+      return;
+    }
+    setQuickSlot({ date: format(day, "yyyy-MM-dd"), time });
   };
 
   // ── Grade de horários (dia e semana) ──────────────────────────────────────
@@ -915,10 +865,12 @@ export default function Agendamentos() {
               style={{ gridRow: 2, gridColumn: di + 2, height: totalH }}
             >
               {/* Linhas de fundo */}
-              {TIME_SLOTS.map((_, si) => (
+              {TIME_SLOTS.map((slot, si) => (
                 <div
                   key={si}
-                  className="absolute w-full border-b"
+                  title={`Agendar às ${slot}`}
+                  onClick={() => handleSlotClick(day, slot)}
+                  className="absolute w-full border-b cursor-pointer transition-colors hover:bg-primary/10"
                   style={{ top: si * SLOT_HEIGHT, height: SLOT_HEIGHT }}
                 />
               ))}
@@ -961,189 +913,21 @@ export default function Agendamentos() {
           <h1 className="text-2xl sm:text-3xl text-foreground">Agendamentos</h1>
           <p className="text-sm sm:text-base text-muted-foreground font-cocon">Gerencie todas as consultas</p>
         </div>
-        <Dialog open={isOpen} onOpenChange={setIsOpen}>
-          <DialogTrigger asChild>
+        <NewAppointmentDialog
+          trigger={
             <Button className="gap-2 w-full sm:w-auto" disabled={!canCreate('agenda')}>
               <Plus className="h-5 w-5" />
               Novo Agendamento
             </Button>
-          </DialogTrigger>
-          <DialogContent className="w-[calc(100%-2rem)] max-w-[500px] rounded-xl max-h-[90vh] overflow-y-auto">
-            <DialogHeader>
-              <DialogTitle>Novo Agendamento</DialogTitle>
-              <DialogDescription>Selecione paciente, data, duração e horário.</DialogDescription>
-            </DialogHeader>
-            <form onSubmit={handleSubmit} className="space-y-4">
-              {/* Paciente */}
-              <div>
-                <Label>Paciente</Label>
-                <Popover open={searchOpen} onOpenChange={setSearchOpen}>
-                  <PopoverTrigger asChild>
-                    <Button variant="outline" role="combobox" className="w-full justify-between">
-                      {selectedPatient?.fullName || "Selecione um paciente..."}
-                      <Search className="ml-2 h-4 w-4 shrink-0 opacity-50" />
-                    </Button>
-                  </PopoverTrigger>
-                  <PopoverContent className="w-full p-0">
-                    <Command>
-                      <CommandInput placeholder="Buscar paciente..." />
-                      <CommandEmpty>Nenhum paciente encontrado.</CommandEmpty>
-                      <CommandList>
-                        <CommandGroup>
-                          {patients.map((patient) => (
-                            <CommandItem key={patient.id} value={patient.fullName}
-                              onSelect={() => { setFormData({ ...formData, patientId: patient.id }); setSearchOpen(false); }}>
-                              {patient.fullName}
-                            </CommandItem>
-                          ))}
-                        </CommandGroup>
-                      </CommandList>
-                    </Command>
-                  </PopoverContent>
-                </Popover>
-              </div>
-
-              {/* Dentista */}
-              <div className="space-y-2">
-                <Label>Dentista</Label>
-                {myProfessionalId ? (
-                  // Dentista vinculado: mostra apenas o próprio nome, sem escolha
-                  <div className="flex gap-2 flex-wrap">
-                    {professionals.filter(p => p.id === myProfessionalId).map((pro) => (
-                      <span
-                        key={pro.id}
-                        style={dentistStyle(pro.name)}
-                        className="px-3 py-1.5 rounded-full text-sm font-medium border-2 border-current shadow-sm"
-                      >
-                        {pro.name}
-                      </span>
-                    ))}
-                  </div>
-                ) : (
-                  // Admin/secretaria: pode escolher qualquer dentista
-                  <div className="flex gap-2 flex-wrap">
-                    {professionals.map((pro) => {
-                      const selected = formData.professionalId === pro.id;
-                      return (
-                        <button
-                          key={pro.id}
-                          type="button"
-                          onClick={() => setFormData({ ...formData, professionalId: pro.id, time: "" })}
-                          style={dentistStyle(pro.name)}
-                          className={cn(
-                            "px-3 py-1.5 rounded-full text-sm font-medium transition-all border-2",
-                            selected ? "border-current shadow-sm scale-105" : "border-transparent opacity-70 hover:opacity-100",
-                          )}
-                        >
-                          {pro.name}
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-
-              {/* Data */}
-              <div className="space-y-2">
-                <Label>Data da Consulta</Label>
-                <Popover>
-                  <PopoverTrigger asChild>
-                    <Button variant="outline" className={cn("w-full justify-start text-left font-normal", !formData.date && "text-muted-foreground")}>
-                      <CalendarIcon className="mr-2 h-4 w-4" />
-                      {formData.date ? format(new Date(formData.date + 'T12:00:00'), "PPP", { locale: ptBR }) : "Selecione a data"}
-                    </Button>
-                  </PopoverTrigger>
-                  <PopoverContent className="w-auto p-0" align="start">
-                    <Calendar mode="single"
-                      selected={formData.date ? new Date(formData.date + 'T12:00:00') : undefined}
-                      onSelect={(date) => date && setFormData({ ...formData, date: format(date, "yyyy-MM-dd"), time: "" })}
-                      disabled={(date) => date < new Date(new Date().setHours(0, 0, 0, 0)) || !!isHoliday(date)}
-                      initialFocus locale={ptBR} className="p-3 pointer-events-auto"
-                      modifiers={{ today: new Date(), holiday: (date) => !!isHoliday(date) }}
-                      modifiersClassNames={{ today: "bg-gray-500 text-white font-semibold rounded-md", holiday: "text-amber-500 line-through opacity-60" }}
-                    />
-                  </PopoverContent>
-                </Popover>
-                {formData.date && (() => {
-                  const h = isHoliday(new Date(formData.date + 'T12:00:00'));
-                  return h ? (
-                    <p className="text-xs text-amber-600 dark:text-amber-400 flex items-center gap-1.5 mt-1">
-                      <span>⚠️</span> Feriado: <strong>{h.name}</strong> — a agenda está fechada neste dia.
-                    </p>
-                  ) : null;
-                })()}
-              </div>
-
-              {/* Duração */}
-              {formData.date && (
-                <div className="space-y-2">
-                  <Label className="flex items-center gap-1">
-                    <Timer className="h-4 w-4" /> Duração do procedimento
-                  </Label>
-                  <div className="flex gap-2 flex-wrap">
-                    {DURATION_OPTIONS.map((o) => (
-                      <Button key={o.value} type="button" size="sm"
-                        variant={formData.duration === o.value ? "default" : "outline"}
-                        onClick={() => setFormData({ ...formData, duration: o.value, time: "" })}
-                      >
-                        {o.label}
-                      </Button>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {/* Horários */}
-              {formData.date && (
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between">
-                    <Label>Horário de Início</Label>
-                    <div className="flex items-center gap-2">
-                      <Checkbox
-                        id="encaixe"
-                        checked={formData.isEncaixe}
-                        onCheckedChange={(checked) => setFormData({ ...formData, isEncaixe: checked === true, time: "" })}
-                      />
-                      <Label htmlFor="encaixe" className="text-sm font-normal cursor-pointer">Encaixe</Label>
-                    </div>
-                  </div>
-                  <div className="grid grid-cols-3 gap-2 max-h-[260px] overflow-y-auto p-2 border rounded-lg">
-                    {TIME_SLOTS.map((slot) => {
-                      const available = formData.isEncaixe || isSlotAvailable(formData.date, slot, formData.duration, formData.professionalId);
-                      const selected = formData.time === slot;
-                      // Oculta slots onde a duração ultrapassaria o fim do dia
-                      const startIdx = TIME_SLOTS.indexOf(slot);
-                      if (startIdx + formData.duration > TIME_SLOTS.length) return null;
-                      return (
-                        <Button key={slot} type="button"
-                          variant={selected ? "default" : "outline"} size="sm"
-                          disabled={!available}
-                          onClick={() => setFormData({ ...formData, time: slot })}
-                          className={cn(
-                            "transition-all",
-                            !available && "bg-muted text-muted-foreground border-muted cursor-not-allowed line-through decoration-muted-foreground/60",
-                            selected && "ring-2 ring-primary ring-offset-2",
-                          )}
-                        >
-                          {slot}
-                        </Button>
-                      );
-                    })}
-                  </div>
-                  {!formData.time && <p className="text-xs text-muted-foreground">Selecione um horário disponível</p>}
-                </div>
-              )}
-
-              <div className="flex justify-end gap-2">
-                <Button type="button" variant="outline" onClick={() => setIsOpen(false)}>Cancelar</Button>
-                <Button type="submit" disabled={isSubmitting || !formData.time || !formData.professionalId || !!(formData.date && isHoliday(new Date(formData.date + 'T12:00:00')))}>
-                  {isSubmitting ? "Agendando..." : "Agendar"}
-                </Button>
-              </div>
-            </form>
-          </DialogContent>
-        </Dialog>
+          }
+        />
       </motion.div>
+
+      <NewAppointmentDialog
+        open={quickSlot !== null}
+        onOpenChange={(open) => !open && setQuickSlot(null)}
+        initial={quickSlot ? { ...quickSlot, professionalId: quickProfessionalId } : undefined}
+      />
 
       <Tabs value={mainTab} onValueChange={(v) => setMainTab(v as MainTab)}>
         <TabsList className="grid w-full grid-cols-2 max-w-md mx-auto sm:mx-0">

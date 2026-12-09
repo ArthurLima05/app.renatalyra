@@ -37,7 +37,7 @@ export interface ClinicContextType {
   deleteProfessional: (id: string) => Promise<void>;
   markNotificationRead: (id: string) => Promise<void>;
   deleteNotification: (id: string) => Promise<void>;
-  addPatient: (patient: Omit<Patient, "id" | "createdAt">) => Promise<void>;
+  addPatient: (patient: Omit<Patient, "id" | "createdAt">) => Promise<string>;
   updatePatient: (id: string, patient: Partial<Patient>) => Promise<void>;
   deletePatient: (id: string) => Promise<void>;
   addSession: (session: Omit<Session, "id"> & { installmentsCount?: number; firstPaymentDate?: Date; paymentMethod?: PaymentMethod; cardInstallments?: number }) => Promise<void>;

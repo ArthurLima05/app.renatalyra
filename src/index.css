@@ -77,6 +77,8 @@ All colors MUST be HSL.
     --dentist-dione-text:  155 30% 26%;
     --dentist-juliano-bg:  215 28% 88%;
     --dentist-juliano-text:215 35% 28%;
+    --dentist-romulo-bg:   350 35% 89%;
+    --dentist-romulo-text: 350 35% 32%;
   }
 
   .dark {
@@ -136,6 +138,8 @@ All colors MUST be HSL.
     --dentist-dione-text:  155 22% 75%;
     --dentist-juliano-bg:  215 20% 22%;
     --dentist-juliano-text:215 28% 78%;
+    --dentist-romulo-bg:   350 20% 23%;
+    --dentist-romulo-text: 350 30% 80%;
   }
 }
 
