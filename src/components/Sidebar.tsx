@@ -13,10 +13,12 @@ import {
   ChevronLeft,
   ChevronRight,
   TrendingUp,
+  Sparkles,
   X,
 } from 'lucide-react';
 import { useClinic } from '@/contexts/ClinicContext';
 import { usePermissionsCtx } from '@/contexts/PermissionsContext';
+import { useRetrospectivaAccess } from '@/hooks/useRetrospectivaAccess';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
@@ -44,6 +46,7 @@ interface SidebarProps {
 export const Sidebar = ({ isOpen, setIsOpen, isCollapsed, setIsCollapsed }: SidebarProps) => {
   const { notifications } = useClinic();
   const { hasAnyPermission } = usePermissionsCtx();
+  const { allowed: canSeeRetro } = useRetrospectivaAccess();
   const navigate = useNavigate();
   const { toast } = useToast();
   const unreadCount = notifications.filter(n => !n.read).length;
@@ -226,6 +229,24 @@ export const Sidebar = ({ isOpen, setIsOpen, isCollapsed, setIsCollapsed }: Side
           className={cn('py-3 px-2 space-y-0.5 shrink-0')}
           style={{ borderTop: '1px solid var(--sb-border)' }}
         >
+          {canSeeRetro && (
+            <NavLink
+              to="/retrospectiva"
+              onClick={() => setIsOpen(false)}
+              title={collapsed ? 'Retrospectiva 2026' : undefined}
+              className={cn(
+                'flex items-center rounded-lg transition-all duration-150 px-2.5 py-2.5 text-[13px] font-medium w-full',
+                collapsed ? 'justify-center' : 'gap-3',
+              )}
+              style={{ color: '#E3C58A' }}
+              onMouseEnter={e => { e.currentTarget.style.background = 'var(--sb-hover-bg)'; }}
+              onMouseLeave={e => { e.currentTarget.style.background = ''; }}
+            >
+              <Sparkles className="h-[18px] w-[18px] shrink-0" />
+              {!collapsed && <span className="flex-1 truncate">Retrospectiva 2026</span>}
+            </NavLink>
+          )}
+
           <NavLink
             to="/configuracoes"
             onClick={() => setIsOpen(false)}

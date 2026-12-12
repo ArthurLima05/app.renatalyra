@@ -2,6 +2,7 @@ import { Outlet, useLocation } from 'react-router-dom';
 import { Header } from './Header';
 import { Sidebar } from './Sidebar';
 import { BottomNav } from './BottomNav';
+import { RetrospectivaCard } from './RetrospectivaCard';
 import { useState } from 'react';
 import simboloDourado from '@/assets/SimboloDourado.svg';
 import simboloBranco from '@/assets/SimboloBranco.svg';
@@ -46,6 +47,7 @@ export const Layout = () => {
         </div>
       </div>
       <BottomNav onMenuOpen={() => setIsSidebarOpen(true)} />
+      <RetrospectivaCard />
     </div>
   );
 };

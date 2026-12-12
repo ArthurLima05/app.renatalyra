@@ -19,6 +19,8 @@ import Notificacoes from "./pages/Notificacoes";
 import Profissionais from "./pages/Profissionais";
 import Configuracoes from "./pages/Configuracoes";
 import Funil from "./pages/Funil";
+import Retrospectiva from "./pages/Retrospectiva";
+import { useRetrospectivaAccess } from "@/hooks/useRetrospectivaAccess";
 import Login from "./pages/Login";
 import AnamnesePaciente from "./pages/AnamnesePaciente";
 import AceitarConvite from "./pages/AceitarConvite";
@@ -69,6 +71,12 @@ function InitialRoute() {
   }
   return <Navigate to="/dashboard" replace />;
 }
+
+const RetrospectivaRoute = ({ children }: { children: React.ReactNode }) => {
+  const { allowed, loading } = useRetrospectivaAccess();
+  if (loading) return null;
+  return allowed ? <>{children}</> : <Navigate to="/" replace />;
+};
 
 const App = () => (
   <QueryClientProvider client={queryClient}>
@@ -124,6 +132,9 @@ const App = () => (
             } />
             <Route path="/funil" element={
               <ModuleRoute module="funil"><Funil /></ModuleRoute>
+            } />
+            <Route path="/retrospectiva" element={
+              <RetrospectivaRoute><Retrospectiva /></RetrospectivaRoute>
             } />
             <Route path="/importacao-agendamentos" element={<ImportacaoAgendamentos />} />
           </Route>
