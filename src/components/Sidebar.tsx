@@ -238,12 +238,17 @@ export const Sidebar = ({ isOpen, setIsOpen, isCollapsed, setIsCollapsed }: Side
                 'flex items-center rounded-lg transition-all duration-150 px-2.5 py-2.5 text-[13px] font-medium w-full',
                 collapsed ? 'justify-center' : 'gap-3',
               )}
-              style={{ color: '#E3C58A' }}
-              onMouseEnter={e => { e.currentTarget.style.background = 'var(--sb-hover-bg)'; }}
-              onMouseLeave={e => { e.currentTarget.style.background = ''; }}
+              style={{
+                color: '#E3C58A',
+                background: 'linear-gradient(135deg, #1d1710 0%, #0e0b07 100%)',
+                border: '1px solid rgba(227,197,138,.35)',
+                boxShadow: '0 2px 10px rgba(14,11,7,.25)',
+              }}
+              onMouseEnter={e => { e.currentTarget.style.borderColor = 'rgba(227,197,138,.75)'; e.currentTarget.style.filter = 'brightness(1.25)'; }}
+              onMouseLeave={e => { e.currentTarget.style.borderColor = 'rgba(227,197,138,.35)'; e.currentTarget.style.filter = ''; }}
             >
               <Sparkles className="h-[18px] w-[18px] shrink-0" />
-              {!collapsed && <span className="flex-1 truncate">Retrospectiva 2026</span>}
+              {!collapsed && <span className="flex-1 truncate font-semibold">Retrospectiva 2026</span>}
             </NavLink>
           )}
 
