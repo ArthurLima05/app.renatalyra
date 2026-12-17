@@ -7,6 +7,7 @@ import { ClinicProvider } from "./contexts/ClinicContext";
 import { ProntuarioProvider } from "./contexts/ProntuarioContext";
 import { AdminProvider } from "./contexts/AdminContext";
 import { PermissionsProvider, usePermissionsCtx } from "./contexts/PermissionsContext";
+import { AppointmentCategoriesProvider } from "./contexts/AppointmentCategoriesContext";
 
 import { Layout } from "./components/Layout";
 import { ProtectedRoute } from "./components/ProtectedRoute";
@@ -95,7 +96,9 @@ const App = () => (
                 <ProntuarioProvider>
                   <AdminProvider>
                     <PermissionsProvider>
-                      <Layout />
+                      <AppointmentCategoriesProvider>
+                        <Layout />
+                      </AppointmentCategoriesProvider>
                     </PermissionsProvider>
                   </AdminProvider>
                 </ProntuarioProvider>

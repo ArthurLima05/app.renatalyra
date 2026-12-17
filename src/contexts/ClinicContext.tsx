@@ -546,6 +546,7 @@ const ClinicProviderReal: React.FC<{ children: React.ReactNode }> = ({ children 
       createdAt: new Date(a.created_at),
       sessionId: a.session_id || undefined,
       deletedAt: a.deleted_at ? new Date(a.deleted_at) : undefined,
+      category: a.category || undefined,
     }));
     setAppointments(result);
     return result;
@@ -696,6 +697,8 @@ const ClinicProviderReal: React.FC<{ children: React.ReactNode }> = ({ children 
         notes: appointment.notes,
         session_id: appointment.sessionId,
         origin: patient?.origin ?? "Outro",
+        // Só manda a etiqueta quando existe, para não depender da coluna em consultas sem etiqueta.
+        ...(appointment.category ? { category: appointment.category } : {}),
       })
       .select()
       .single();
@@ -762,6 +765,15 @@ const ClinicProviderReal: React.FC<{ children: React.ReactNode }> = ({ children 
     }
     setAppointments((prev) => prev.map((a) => a.id === id ? { ...a, professionalId } : a));
     toast({ title: "Dentista atualizado com sucesso" });
+  };
+
+  const updateAppointmentCategory = async (id: string, category: string | null) => {
+    const { error } = await (supabase as any).from("appointments").update({ category }).eq("id", id);
+    if (error) {
+      toast({ title: "Erro ao atualizar etiqueta", description: error.message, variant: "destructive" });
+      throw error;
+    }
+    setAppointments((prev) => prev.map((a) => a.id === id ? { ...a, category: category ?? undefined } : a));
   };
 
   const deleteAppointment = async (id: string) => {
@@ -1424,6 +1436,7 @@ const ClinicProviderReal: React.FC<{ children: React.ReactNode }> = ({ children 
     updateAppointmentStatus,
     updateAppointmentTime,
     updateAppointmentProfessional,
+    updateAppointmentCategory,
     deleteAppointment,
     addTransaction,
     deleteTransaction,

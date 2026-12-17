@@ -22,6 +22,7 @@ import {
   ExternalLink,
   Timer,
   Stethoscope,
+  Tag,
   Bell,
   MessageCircle,
   ChevronDown,
@@ -50,7 +51,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
-import { AppointmentStatus, Appointment } from "@/types";
+import { AppointmentStatus, Appointment, Professional } from "@/types";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -60,7 +61,9 @@ import { ptBR } from "date-fns/locale";
 import { cn } from "@/lib/utils";
 import { ReturnAlertTimeline } from "@/components/ReturnAlertTimeline";
 import { NewAppointmentDialog } from "@/components/NewAppointmentDialog";
-import { DENTIST_VARS, dentistStyle, normalizeDentistName } from "@/lib/dentist-colors";
+import { dentistStyle, dentistAccent, dentistInitials, normalizeDentistName } from "@/lib/dentist-colors";
+import { useAppointmentCategories } from "@/contexts/AppointmentCategoriesContext";
+import { CategoryPicker } from "@/components/agenda/CategoryPicker";
 import { TIME_SLOTS, DURATION_OPTIONS, slotsOverlap, hasFreeSlot } from "@/lib/agenda";
 import { usePermissionsCtx } from "@/contexts/PermissionsContext";
 import { useToast } from "@/hooks/use-toast";
@@ -233,7 +236,7 @@ function AppointmentDetailCard({
   onClose: () => void;
 }) {
   const navigate = useNavigate();
-  const { patients, professionals, appointments: allAppointments, updateAppointmentStatus, updateAppointmentTime, updateAppointmentProfessional, deleteAppointment, updatePatient, sendFeedbackRequest, sendFaltaNotification } = useClinic();
+  const { patients, professionals, appointments: allAppointments, updateAppointmentStatus, updateAppointmentTime, updateAppointmentProfessional, updateAppointmentCategory, deleteAppointment, updatePatient, sendFeedbackRequest, sendFaltaNotification } = useClinic();
   const { canDelete } = usePermissionsCtx();
   const patient = patients.find((p) => p.id === appointment.patientId);
   const professional = professionals.find((p) => p.id === appointment.professionalId);
@@ -443,6 +446,14 @@ function AppointmentDetailCard({
         </div>
       </div>
 
+      {/* Etiqueta */}
+      <div className="space-y-1.5">
+        <Label className="text-xs text-muted-foreground flex items-center gap-1">
+          <Tag className="h-3.5 w-3.5" /> Etiqueta
+        </Label>
+        <CategoryPicker size="sm" value={appointment.category} onChange={(c) => updateAppointmentCategory(appointment.id, c)} />
+      </div>
+
       {/* Status */}
       <div className="space-y-1.5">
         <Label className="text-xs text-muted-foreground flex items-center gap-1">
@@ -538,7 +549,11 @@ export default function Agendamentos() {
 
   const [mainTab, setMainTab] = useState<MainTab>("agendamentos");
   // Horário clicado no calendário: abre o novo agendamento já preenchido.
-  const [quickSlot, setQuickSlot] = useState<{ date: string; time: string } | null>(null);
+  const [quickSlot, setQuickSlot] = useState<{ date: string; time: string; professionalId: string } | null>(null);
+  // Dentistas marcados no filtro: 1 = só a agenda dele; 2 ou mais = lado a lado; nenhum = todos.
+  const [proFilter, setProFilter] = useState<string[]>([]);
+  const toggleProFilter = (id: string) => setProFilter((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  const { categories, styleFor, dotFor } = useAppointmentCategories();
   const [faltaDialogAppointmentId, setFaltaDialogAppointmentId] = useState<string | null>(null);
   const [dateFilter, setDateFilter] = useState<DateFilter>("dia");
   const [showFilters, setShowFilters] = useState(false);
@@ -735,8 +750,48 @@ export default function Agendamentos() {
     );
   };
 
+  // Agenda com mais de um dentista visível: identifica o dentista por faixa lateral + iniciais.
+  const showProfessional = !myProfessionalId && professionals.length > 1;
+  // Dentistas que viram coluna no dia: quem tem consulta carregada (se ninguém tem, todos).
+  const agendaProfessionals = useMemo(() => {
+    const ids = new Set(appointments.map((a) => a.professionalId));
+    const list = professionals.filter((p) => ids.has(p.id));
+    return list.length > 0 ? list : professionals;
+  }, [appointments, professionals]);
+  const visiblePros = useMemo(() => {
+    const marcados = agendaProfessionals.filter((p) => proFilter.includes(p.id));
+    return marcados.length > 0 ? marcados : agendaProfessionals;
+  }, [agendaProfessionals, proFilter]);
+
+  const AgendaLegend = () => (
+    <div className="space-y-2">
+      {categories.length > 0 && (
+        <div className="flex flex-wrap gap-x-3 gap-y-1.5 items-center">
+          {categories.map((c) => (
+            <span key={c.id} className="flex items-center gap-1.5 text-xs text-muted-foreground">
+              <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: dotFor(c.name) }} />
+              {c.name}
+            </span>
+          ))}
+        </div>
+      )}
+      {showProfessional && (
+        <div className="flex flex-wrap gap-3 items-center">
+          {professionals.map((p) => (
+            <span key={p.id} className="flex items-center gap-1.5 text-xs font-medium">
+              <span className="rounded-sm px-1 text-[10px] font-semibold leading-4" style={{ backgroundColor: dentistAccent(p.name), color: "hsl(var(--card))" }}>
+                {dentistInitials(p.name)}
+              </span>
+              {p.name}
+            </span>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+
   // ── Pill clicável — sem Dialog interno (Dialog está no nível da página) ──
-  const AppointmentPill = ({ app, compact = false }: { app: Appointment; compact?: boolean }) => {
+  const AppointmentPill = ({ app, compact = false, inLane = false }: { app: Appointment; compact?: boolean; inLane?: boolean }) => {
     const pro = professionals.find((p) => p.id === app.professionalId);
     return (
       <div
@@ -746,17 +801,30 @@ export default function Agendamentos() {
           "hover:brightness-95 hover:shadow-md hover:-translate-y-px",
           compact ? "p-1 text-sm" : "p-2 text-sm",
         )}
-        style={dentistStyle(pro?.name)}
+        style={{
+          ...styleFor(app.category),
+          ...(showProfessional ? { borderLeft: `4px solid ${dentistAccent(pro?.name)}` } : {}),
+        }}
+        title={[app.patientName, app.category, pro?.name, app.notes].filter(Boolean).join(" · ")}
         onClick={() => setDetailAppointment(app)}
       >
         <div className="flex items-start gap-1 min-w-0">
           <span className={cn("inline-block w-1.5 h-1.5 rounded-full flex-shrink-0 mt-[3px]", SEMAPHORE_DOT[app.status])} />
-          <span className="line-clamp-2 min-w-0 leading-tight">{app.patientName}</span>
+          <span className="line-clamp-2 min-w-0 flex-1 leading-tight">{app.patientName}</span>
+          {showProfessional && !inLane && !compact && pro && (
+            <span
+              className="flex-shrink-0 rounded-sm px-1 text-[10px] font-semibold leading-4"
+              style={{ backgroundColor: dentistAccent(pro.name), color: "hsl(var(--card))" }}
+            >
+              {dentistInitials(pro.name)}
+            </span>
+          )}
         </div>
         {!compact && (
-          <div className="opacity-70 text-xs flex items-center gap-0.5 tabular-nums">
-            <Timer className="h-3 w-3" />
-            {durationLabel(app.duration ?? 1)}
+          <div className="opacity-70 text-xs flex items-center gap-1 tabular-nums min-w-0">
+            <Timer className="h-3 w-3 flex-shrink-0" />
+            <span className="flex-shrink-0">{durationLabel(app.duration ?? 1)}</span>
+            {app.category && <span className="truncate">· {app.category}</span>}
           </div>
         )}
       </div>
@@ -769,7 +837,7 @@ export default function Agendamentos() {
     professionals.find((p) => normalizeDentistName(p.name) === "renata lyra")?.id ||
     "";
 
-  const handleSlotClick = (day: Date, time: string) => {
+  const handleSlotClick = (day: Date, time: string, laneProfessionalId?: string) => {
     if (!canCreate('agenda')) return;
     const today = new Date(); today.setHours(0, 0, 0, 0);
     if (day < today) return;
@@ -778,24 +846,29 @@ export default function Agendamentos() {
       toast({ title: "Agenda fechada", description: `Feriado: ${holiday.name}` });
       return;
     }
-    if (!hasFreeSlot(appointments, { date: day, time, duration: 1, professionalId: quickProfessionalId })) {
+    // Clicou na coluna de um dentista: marca para ele. Sem coluna: o padrão de sempre.
+    const professionalId = laneProfessionalId || quickProfessionalId;
+    if (!hasFreeSlot(appointments, { date: day, time, duration: 1, professionalId })) {
       toast({ title: "Horário ocupado", description: "Esse horário já tem consulta para esse dentista." });
       return;
     }
-    setQuickSlot({ date: format(day, "yyyy-MM-dd"), time });
+    setQuickSlot({ date: format(day, "yyyy-MM-dd"), time, professionalId });
   };
 
   // ── Grade de horários (dia e semana) ──────────────────────────────────────
+  // Dia com mais de um dentista: uma coluna por dentista. Semana: uma coluna por dia.
   const TimeGrid = ({ days, className }: { days: Date[]; className?: string }) => {
     const isSingleDay = days.length === 1;
     const totalH = TIME_SLOTS.length * SLOT_HEIGHT;
+    const lanes: (Professional | null)[] = isSingleDay && showProfessional && visiblePros.length > 1 ? visiblePros : [null];
+    const P = lanes.length;
 
     return (
       <div
-        className={cn("border rounded-lg overflow-hidden", className)}
+        className={cn("border rounded-lg overflow-hidden bg-card", className)}
         style={{
           display: "grid",
-          gridTemplateColumns: `clamp(2.5rem, 12%, 4.5rem) repeat(${days.length}, 1fr)`,
+          gridTemplateColumns: `clamp(2.5rem, 12%, 4.5rem) repeat(${days.length * P}, minmax(0, 1fr))`,
           gridTemplateRows: `auto ${totalH}px`,
         }}
       >
@@ -807,31 +880,44 @@ export default function Agendamentos() {
           return (
             <div
               key={di}
-              className={cn(
-                "bg-muted border-b border-r px-1 py-1.5 text-center",
-                todayDay ? "bg-primary text-primary-foreground"
-                : dayHoliday ? "bg-amber-100 dark:bg-amber-950/40"
-                : "",
-              )}
-              style={{ gridRow: 1, gridColumn: di + 2 }}
+              className={cn("bg-muted border-b border-r flex flex-col", dayHoliday && "bg-amber-100 dark:bg-amber-950/40")}
+              style={{ gridRow: 1, gridColumn: `${di * P + 2} / span ${P}` }}
             >
-              <div className={cn("text-[10px] font-medium uppercase tracking-wide",
-                todayDay ? "text-primary-foreground/80"
-                : dayHoliday ? "text-amber-700 dark:text-amber-400"
-                : "text-muted-foreground"
-              )}>
-                {format(day, "EEE", { locale: ptBR })}
-              </div>
-              <div className={cn("text-base font-bold leading-none mt-0.5",
-                todayDay ? "text-primary-foreground"
-                : dayHoliday ? "text-amber-800 dark:text-amber-300"
-                : "text-foreground"
-              )}>
-                {format(day, "d")}
-              </div>
-              {dayHoliday && (
-                <div className="text-[9px] font-medium text-amber-600 dark:text-amber-400 truncate leading-tight mt-0.5 px-0.5">
-                  {dayHoliday.name}
+              {P === 1 && (
+                <div className={cn("px-1 py-1.5 text-center", todayDay && "bg-primary text-primary-foreground")}>
+                  <div className={cn("text-[10px] font-medium uppercase tracking-wide",
+                    todayDay ? "text-primary-foreground/80"
+                    : dayHoliday ? "text-amber-700 dark:text-amber-400"
+                    : "text-muted-foreground"
+                  )}>
+                    {format(day, "EEE", { locale: ptBR })}
+                  </div>
+                  <div className={cn("text-base font-bold leading-none mt-0.5",
+                    todayDay ? "text-primary-foreground"
+                    : dayHoliday ? "text-amber-800 dark:text-amber-300"
+                    : "text-foreground"
+                  )}>
+                    {format(day, "d")}
+                  </div>
+                  {dayHoliday && (
+                    <div className="text-[9px] font-medium text-amber-600 dark:text-amber-400 truncate leading-tight mt-0.5 px-0.5">
+                      {dayHoliday.name}
+                    </div>
+                  )}
+                </div>
+              )}
+              {P > 1 && (
+                <div className="grid" style={{ gridTemplateColumns: `repeat(${P}, minmax(0, 1fr))` }}>
+                  {lanes.map((pro, li) => pro && (
+                    <div
+                      key={pro.id}
+                      className={cn("flex items-center justify-center gap-1.5 min-w-0 px-2 py-2.5 text-sm font-medium", li > 0 && "border-l border-dashed border-border")}
+                      style={dentistStyle(pro.name)}
+                      title={pro.name}
+                    >
+                      <span className="truncate">{pro.name}</span>
+                    </div>
+                  ))}
                 </div>
               )}
             </div>
@@ -854,49 +940,57 @@ export default function Agendamentos() {
           ))}
         </div>
 
-        {/* Colunas de dias — posicionamento absoluto com side-by-side */}
-        {days.map((day, di) => {
-          const layout = layoutAppointments(getAppointmentsForDay(day));
+        {/* Colunas: dia × dentista — consultas com posicionamento absoluto e lado a lado */}
+        {days.flatMap((day, di) => {
+          const dayApps = getAppointmentsForDay(day);
           const colHoliday = isHoliday(day);
-          return (
-            <div
-              key={di}
-              className={cn("relative border-r", colHoliday && "bg-amber-50/40 dark:bg-amber-950/10")}
-              style={{ gridRow: 2, gridColumn: di + 2, height: totalH }}
-            >
-              {/* Linhas de fundo */}
-              {TIME_SLOTS.map((slot, si) => (
-                <div
-                  key={si}
-                  title={`Agendar às ${slot}`}
-                  onClick={() => handleSlotClick(day, slot)}
-                  className="absolute w-full border-b cursor-pointer transition-colors hover:bg-primary/10"
-                  style={{ top: si * SLOT_HEIGHT, height: SLOT_HEIGHT }}
-                />
-              ))}
-
-              {/* Agendamentos lado a lado */}
-              {layout.map(({ app, left, width }) => {
-                const startIdx = TIME_SLOTS.indexOf(app.time);
-                if (startIdx === -1) return null;
-                const duration = app.duration ?? 1;
-                return (
+          return lanes.map((pro, li) => {
+            const layout = layoutAppointments(pro ? dayApps.filter((a) => a.professionalId === pro.id) : dayApps);
+            const lastLane = li === P - 1;
+            return (
+              <div
+                key={`${di}-${pro?.id ?? "all"}`}
+                className={cn(
+                  "relative",
+                  lastLane ? "border-r" : "border-r border-dashed border-border/70",
+                  colHoliday && "bg-amber-50/40 dark:bg-amber-950/10",
+                )}
+                style={{ gridRow: 2, gridColumn: di * P + li + 2, height: totalH }}
+              >
+                {/* Linhas de fundo */}
+                {TIME_SLOTS.map((slot, si) => (
                   <div
-                    key={app.id}
-                    className="absolute p-0.5 z-10"
-                    style={{
-                      top: startIdx * SLOT_HEIGHT + 1,
-                      height: duration * SLOT_HEIGHT - 2,
-                      left: `${left * 100}%`,
-                      width: `${width * 100}%`,
-                    }}
-                  >
-                    <AppointmentPill app={app} compact={!isSingleDay || width < 1} />
-                  </div>
-                );
-              })}
-            </div>
-          );
+                    key={si}
+                    title={`Agendar às ${slot}${pro ? ` com ${pro.name}` : ""}`}
+                    onClick={() => handleSlotClick(day, slot, pro?.id)}
+                    className="absolute w-full border-b cursor-pointer transition-colors hover:bg-primary/10"
+                    style={{ top: si * SLOT_HEIGHT, height: SLOT_HEIGHT }}
+                  />
+                ))}
+
+                {/* Consultas lado a lado */}
+                {layout.map(({ app, left, width }) => {
+                  const startIdx = TIME_SLOTS.indexOf(app.time);
+                  if (startIdx === -1) return null;
+                  const duration = app.duration ?? 1;
+                  return (
+                    <div
+                      key={app.id}
+                      className="absolute p-0.5 z-10"
+                      style={{
+                        top: startIdx * SLOT_HEIGHT + 1,
+                        height: duration * SLOT_HEIGHT - 2,
+                        left: `${left * 100}%`,
+                        width: `${width * 100}%`,
+                      }}
+                    >
+                      <AppointmentPill app={app} compact={!isSingleDay || width < 1} inLane={!!pro} />
+                    </div>
+                  );
+                })}
+              </div>
+            );
+          });
         })}
       </div>
     );
@@ -926,7 +1020,7 @@ export default function Agendamentos() {
       <NewAppointmentDialog
         open={quickSlot !== null}
         onOpenChange={(open) => !open && setQuickSlot(null)}
-        initial={quickSlot ? { ...quickSlot, professionalId: quickProfessionalId } : undefined}
+        initial={quickSlot ?? undefined}
       />
 
       <Tabs value={mainTab} onValueChange={(v) => setMainTab(v as MainTab)}>
@@ -965,6 +1059,42 @@ export default function Agendamentos() {
                 ))}
               </div>
             )}
+            {viewMode === "calendario" && showProfessional && agendaProfessionals.length > 1 && (
+              <div className="flex items-center gap-2 flex-wrap" role="group" aria-label="Filtrar agenda por dentista">
+                <button
+                  type="button"
+                  onClick={() => setProFilter([])}
+                  aria-pressed={proFilter.length === 0}
+                  className={cn(
+                    "rounded-full border px-3 py-1 text-sm font-medium transition-colors",
+                    proFilter.length === 0 ? "bg-primary text-primary-foreground border-primary" : "bg-card text-muted-foreground border-border hover:bg-accent",
+                  )}
+                >
+                  Todos
+                </button>
+                {agendaProfessionals.map((p) => {
+                  const on = proFilter.includes(p.id);
+                  return (
+                    <button
+                      key={p.id}
+                      type="button"
+                      onClick={() => toggleProFilter(p.id)}
+                      aria-pressed={on}
+                      title={on ? `Tirar ${p.name} da tela` : `Ver a agenda de ${p.name}`}
+                      className={cn(
+                        "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm font-medium transition-colors",
+                        on ? "bg-accent text-foreground border-foreground/40" : "bg-card text-muted-foreground border-border hover:bg-accent",
+                      )}
+                    >
+                      <span className="rounded-sm px-1 text-[10px] font-semibold leading-4" style={{ backgroundColor: dentistAccent(p.name), color: "hsl(var(--card))" }}>
+                        {dentistInitials(p.name)}
+                      </span>
+                      {p.name}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
           {/* ══ DIA ══════════════════════════════════════════════════════════ */}
@@ -993,7 +1123,12 @@ export default function Agendamentos() {
                   <span className="ml-auto text-xs text-amber-500">Agenda fechada</span>
                 </div>
               ) : null; })()}
-              <TimeGrid days={[calendarDate]} />
+              <div className="overflow-x-auto pb-2" style={{ WebkitOverflowScrolling: 'touch' }}>
+                <div style={{ minWidth: showProfessional && visiblePros.length > 1 ? 56 + visiblePros.length * 150 : undefined }}>
+                  <TimeGrid days={[calendarDate]} />
+                </div>
+              </div>
+              <AgendaLegend />
             </div>
           )}
 
@@ -1010,11 +1145,7 @@ export default function Agendamentos() {
                   <TimeGrid days={weekDays} className="w-full" />
                 </div>
               </div>
-              <div className="flex flex-wrap gap-3 items-center">
-                {Object.keys(DENTIST_VARS).map((name) => (
-                  <div key={name} className="text-xs px-2 py-0.5 rounded-full font-medium" style={dentistStyle(name)}>{name}</div>
-                ))}
-              </div>
+              <AgendaLegend />
             </div>
           )}
 
@@ -1072,7 +1203,7 @@ export default function Agendamentos() {
                           const pro = professionals.find((p) => p.id === app.professionalId);
                           return (
                             <div key={app.id} className="text-xs rounded px-1 py-0.5 truncate flex items-center gap-1"
-                              style={dentistStyle(pro?.name)}>
+                              style={{ ...styleFor(app.category), ...(showProfessional ? { borderLeft: `3px solid ${dentistAccent(pro?.name)}` } : {}) }}>
                               <span className={cn("inline-block w-1.5 h-1.5 rounded-full flex-shrink-0", SEMAPHORE_DOT[app.status])} />
                               {app.time} {app.patientName}
                             </div>
@@ -1086,11 +1217,7 @@ export default function Agendamentos() {
                   );
                 })}
               </div>
-              <div className="flex flex-wrap gap-3 items-center">
-                {Object.keys(DENTIST_VARS).map((name) => (
-                  <div key={name} className="text-xs px-2 py-0.5 rounded-full font-medium" style={dentistStyle(name)}>{name}</div>
-                ))}
-              </div>
+              <AgendaLegend />
             </div>
           )}
 

@@ -26,6 +26,7 @@ export interface ClinicContextType {
   updateAppointmentStatus: (id: string, status: AppointmentStatus) => Promise<void>;
   updateAppointmentTime: (id: string, date: Date, time: string, duration: number) => Promise<void>;
   updateAppointmentProfessional: (id: string, professionalId: string) => Promise<void>;
+  updateAppointmentCategory: (id: string, category: string | null) => Promise<void>;
   deleteAppointment: (id: string) => Promise<void>;
   addTransaction: (transaction: Omit<Transaction, "id">) => Promise<string>;
   deleteTransaction: (id: string) => Promise<void>;

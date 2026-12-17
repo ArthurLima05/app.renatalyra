@@ -14,6 +14,7 @@ import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, Command
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Calendar } from "@/components/ui/calendar";
 import { useClinic } from "@/contexts/ClinicContext";
+import { CategoryPicker } from "@/components/agenda/CategoryPicker";
 import { useToast } from "@/hooks/use-toast";
 import { TIME_SLOTS, DURATION_OPTIONS, hasFreeSlot } from "@/lib/agenda";
 import { dentistStyle } from "@/lib/dentist-colors";
@@ -48,6 +49,7 @@ export function NewAppointmentDialog({
     time: initial?.time ?? "",
     duration: 1,
     isEncaixe: false,
+    category: "",
   });
 
   const [openState, setOpenState] = useState(false);
@@ -121,6 +123,7 @@ export function NewAppointmentDialog({
         time: formData.time,
         duration: formData.duration,
         status: "agendado",
+        category: formData.category || undefined,
       });
       setIsOpen(false);
       toast({ title: "Agendamento criado" });
@@ -273,6 +276,12 @@ export function NewAppointmentDialog({
                 })}
               </div>
             )}
+          </div>
+
+          {/* Etiqueta */}
+          <div className="space-y-2">
+            <Label>Etiqueta</Label>
+            <CategoryPicker value={formData.category || undefined} onChange={(c) => setFormData({ ...formData, category: c ?? "" })} />
           </div>
 
           {/* Data */}

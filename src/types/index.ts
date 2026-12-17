@@ -73,6 +73,8 @@ export interface Appointment {
   createdAt: Date;
   sessionId?: string;
   deletedAt?: Date;
+  /** Etiqueta da consulta (nome da etiqueta); a cor vem de appointment_categories. */
+  category?: string;
 }
 
 export interface Transaction {

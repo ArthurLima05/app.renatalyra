@@ -22,7 +22,7 @@ import {
   Sun, Moon, Users, Plus, ChevronDown, ChevronUp, Mail, Phone, Shield,
   SlidersHorizontal, CalendarDays, List, Upload, FileSpreadsheet,
   CheckCircle2, XCircle, AlertCircle, Loader2, Trash2, KeyRound, Eye, EyeOff,
-  Lock, RefreshCw, FileText,
+  Lock, RefreshCw, FileText, Pencil,
 } from 'lucide-react';
 import { generatePapelTimbradoHtml } from '@/utils/printPapelTimbrado';
 import * as XLSX from 'xlsx';
@@ -32,6 +32,8 @@ import { DEMO_MODE } from '@/lib/demoMode';
 import type { AppUser, UserProfile, AppModule, UserPermission } from '@/types';
 import { usePermissionsCtx } from '@/contexts/PermissionsContext';
 import { cn } from '@/lib/utils';
+import { CATEGORY_PALETTE, categoryColorDot, categoryColorStyle } from '@/lib/appointment-categories';
+import { useAppointmentCategories } from '@/contexts/AppointmentCategoriesContext';
 
 type Section = null | 'aparencia' | 'mensagens' | 'usuarios' | 'preferencias' | 'importar' | 'feriados' | 'senha' | 'papel_timbrado';
 type UserView = null | AppUser;
@@ -790,6 +792,152 @@ function UserDetail({ user, onBack }: { user: AppUser; onBack: () => void }) {
   );
 }
 
+// ── Etiquetas da agenda ───────────────────────────────────────────────────────
+function ColorSwatches({ value, onChange }: { value: string; onChange: (color: string) => void }) {
+  return (
+    <div className="flex flex-wrap gap-1.5">
+      {CATEGORY_PALETTE.map(c => (
+        <button
+          key={c.color}
+          type="button"
+          title={c.label}
+          aria-label={c.label}
+          onClick={() => onChange(c.color)}
+          className={cn(
+            'h-6 w-6 rounded-full border-2 transition-transform hover:scale-110',
+            value === c.color ? 'border-foreground' : 'border-transparent',
+          )}
+          style={{ backgroundColor: categoryColorDot(c.color) }}
+        />
+      ))}
+    </div>
+  );
+}
+
+function EtiquetasCard() {
+  const { categories, loading, addCategory, updateCategory, deleteCategory } = useAppointmentCategories();
+  const { isAdmin, canCreate, canEdit } = usePermissionsCtx();
+  const { toast } = useToast();
+  // Administradora e recepção (quem marca consultas) cuidam das etiquetas.
+  const canManage = isAdmin || canCreate('agenda') || canEdit('agenda');
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [draftName, setDraftName] = useState('');
+  const [draftColor, setDraftColor] = useState(CATEGORY_PALETTE[0].color);
+  const [adding, setAdding] = useState(false);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const startEdit = (id: string, name: string, color: string) => {
+    setAdding(false); setConfirmDeleteId(null);
+    setEditingId(id); setDraftName(name); setDraftColor(color);
+  };
+  const startAdd = () => {
+    setEditingId(null); setConfirmDeleteId(null);
+    setAdding(true); setDraftName(''); setDraftColor(CATEGORY_PALETTE[0].color);
+  };
+  const cancel = () => { setEditingId(null); setAdding(false); };
+
+  const save = async () => {
+    const name = draftName.trim();
+    if (!name) return;
+    setBusy(true);
+    try {
+      if (adding) { await addCategory(name, draftColor); toast({ title: 'Etiqueta criada' }); }
+      else if (editingId) { await updateCategory(editingId, { name, color: draftColor }); toast({ title: 'Etiqueta salva' }); }
+      cancel();
+    } catch { /* erro já exibido */ } finally { setBusy(false); }
+  };
+
+  const remove = async (id: string) => {
+    setBusy(true);
+    try { await deleteCategory(id); toast({ title: 'Etiqueta excluída' }); setConfirmDeleteId(null); }
+    catch { /* erro já exibido */ } finally { setBusy(false); }
+  };
+
+  const editor = (
+    <div className="space-y-3 rounded-lg border border-border bg-muted/30 p-3">
+      <div className="flex items-center gap-2">
+        <span className="h-3 w-3 flex-shrink-0 rounded-full" style={{ backgroundColor: categoryColorDot(draftColor) }} />
+        <Input
+          autoFocus
+          value={draftName}
+          onChange={e => setDraftName(e.target.value)}
+          onKeyDown={e => { if (e.key === 'Enter') save(); if (e.key === 'Escape') cancel(); }}
+          placeholder="Nome da etiqueta (ex.: Primeira consulta)"
+          className="h-9"
+        />
+      </div>
+      <ColorSwatches value={draftColor} onChange={setDraftColor} />
+      <div className="flex items-center justify-between gap-2">
+        <span className="rounded-md px-2 py-1 text-xs font-medium" style={categoryColorStyle(draftColor)}>
+          {draftName.trim() || 'Prévia na agenda'}
+        </span>
+        <div className="flex gap-2">
+          <Button size="sm" variant="ghost" onClick={cancel} disabled={busy}>Cancelar</Button>
+          <Button size="sm" onClick={save} disabled={busy || !draftName.trim()}>{busy ? 'Salvando...' : 'Salvar'}</Button>
+        </div>
+      </div>
+    </div>
+  );
+
+  return (
+    <Card>
+      <CardContent className="pt-5 space-y-4">
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <Label className="text-sm font-semibold">Etiquetas da agenda</Label>
+            <p className="text-xs text-muted-foreground mt-0.5">
+              A etiqueta define a cor da consulta na agenda.{!canManage && ' Você não tem permissão para alterar.'}
+            </p>
+          </div>
+          {canManage && !adding && (
+            <Button size="sm" variant="outline" className="gap-1.5 flex-shrink-0" onClick={startAdd}>
+              <Plus className="h-4 w-4" /> Nova
+            </Button>
+          )}
+        </div>
+
+        {adding && editor}
+
+        {loading ? (
+          <p className="text-sm text-muted-foreground">Carregando...</p>
+        ) : categories.length === 0 && !adding ? (
+          <p className="text-sm text-muted-foreground">Nenhuma etiqueta criada ainda.</p>
+        ) : (
+          <div className="divide-y divide-border">
+            {categories.map(cat => (
+              <div key={cat.id} className="py-2">
+                {editingId === cat.id ? editor : (
+                  <div className="flex items-center gap-3">
+                    <span className="h-3 w-3 flex-shrink-0 rounded-full" style={{ backgroundColor: categoryColorDot(cat.color) }} />
+                    <span className="min-w-0 flex-1 truncate text-sm">{cat.name}</span>
+                    {confirmDeleteId === cat.id ? (
+                      <div className="flex flex-wrap items-center justify-end gap-1.5">
+                        <span className="text-xs text-muted-foreground">Excluir? As consultas ficam sem etiqueta.</span>
+                        <Button size="sm" variant="destructive" className="h-7" disabled={busy} onClick={() => remove(cat.id)}>Excluir</Button>
+                        <Button size="sm" variant="ghost" className="h-7" onClick={() => setConfirmDeleteId(null)}>Não</Button>
+                      </div>
+                    ) : canManage && (
+                      <div className="flex items-center gap-1">
+                        <Button size="icon" variant="ghost" className="h-8 w-8" aria-label={`Editar ${cat.name}`} onClick={() => startEdit(cat.id, cat.name, cat.color)}>
+                          <Pencil className="h-3.5 w-3.5" />
+                        </Button>
+                        <Button size="icon" variant="ghost" className="h-8 w-8 text-destructive hover:text-destructive" aria-label={`Excluir ${cat.name}`} onClick={() => { setEditingId(null); setAdding(false); setConfirmDeleteId(cat.id); }}>
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </Button>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
 // ── Seção: Preferências ───────────────────────────────────────────────────────
 function PreferenciasSection() {
   const { clinicSettings, updateClinicSetting } = useClinic();
@@ -847,6 +995,7 @@ function PreferenciasSection() {
           </div>
         </CardContent>
       </Card>
+      <EtiquetasCard />
     </div>
   );
 }

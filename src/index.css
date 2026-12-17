@@ -79,6 +79,10 @@ All colors MUST be HSL.
     --dentist-juliano-text:215 35% 28%;
     --dentist-romulo-bg:   350 35% 89%;
     --dentist-romulo-text: 350 35% 32%;
+
+    /* Etiquetas da agenda: a cor de cada uma vem do banco ("H S L"); estas variáveis definem
+       luminosidade/saturação do fundo e do texto (ver lib/appointment-categories.ts). */
+    --cat-bg-l: 88%; --cat-bg-s: 1; --cat-tx-l: 24%; --cat-dot-l-min: 0%;
   }
 
   .dark {
@@ -140,6 +144,8 @@ All colors MUST be HSL.
     --dentist-juliano-text:215 28% 78%;
     --dentist-romulo-bg:   350 20% 23%;
     --dentist-romulo-text: 350 30% 80%;
+
+    --cat-bg-l: 28%; --cat-bg-s: 0.6; --cat-tx-l: 88%; --cat-dot-l-min: 52%;
   }
 }
 

@@ -76,6 +76,10 @@ export const DemoClinicProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     toast({ title: "Dentista atualizado com sucesso" });
   };
 
+  const updateAppointmentCategory = async (id: string, category: string | null) => {
+    setAppointments((prev) => prev.map((a) => (a.id === id ? { ...a, category: category ?? undefined } : a)));
+  };
+
   const deleteAppointment = async (id: string) => {
     setAppointments((prev) => prev.filter((a) => a.id !== id));
     toast({ title: "Agendamento excluído com sucesso" });
@@ -248,6 +252,7 @@ export const DemoClinicProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     updateAppointmentStatus,
     updateAppointmentTime,
     updateAppointmentProfessional,
+    updateAppointmentCategory,
     deleteAppointment,
     addTransaction,
     deleteTransaction,
