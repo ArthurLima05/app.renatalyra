@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
+import { ProcedimentoSelect } from '@/components/ProcedimentoSelect';
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -362,10 +363,9 @@ export function PlanoTratamento({ patientId, patientName }: { patientId: string;
                     <div className="flex flex-wrap gap-3 pr-8">
                       <div className="flex-1 min-w-[180px] space-y-1">
                         <Label className="text-xs text-muted-foreground">Descrição do procedimento</Label>
-                        <Input
-                          placeholder="Ex: Coroa provisória"
+                        <ProcedimentoSelect
                           value={item.description}
-                          onChange={(e) => updateItemRow(index, { description: e.target.value })}
+                          onChange={(v) => updateItemRow(index, { description: v })}
                         />
                       </div>
                       <div className="w-24 space-y-1">

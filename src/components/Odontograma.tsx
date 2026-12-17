@@ -12,6 +12,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
+import { ProcedimentoSelect } from '@/components/ProcedimentoSelect';
 import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -433,7 +434,7 @@ const emptyForm = () => ({
 
 export function Odontograma({ patientId }: { patientId: string }) {
   const { professionals, getPatientById } = useClinic();
-  const { addOdontogramProcedure, deleteOdontogramProcedure, getOdontogramByPatientId, odontogramProcedures } = useProntuario();
+  const { addOdontogramProcedure, deleteOdontogramProcedure, getOdontogramByPatientId } = useProntuario();
   const { user } = useAuth();
   const { isAdmin, isSecretaria } = useUserRole();
   const patient = getPatientById(patientId);
@@ -441,15 +442,6 @@ export function Odontograma({ patientId }: { patientId: string }) {
 
   const isLinkedProfessional = professionals.some((p) => p.userId === user?.id);
   const canDeleteProcedure = isAdmin || isSecretaria || isLinkedProfessional;
-
-  const procedureSuggestions = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const p of odontogramProcedures) {
-      const desc = p.procedureDescription.trim();
-      if (desc) counts.set(desc, (counts.get(desc) ?? 0) + 1);
-    }
-    return [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([desc]) => desc);
-  }, [odontogramProcedures]);
 
   const [dentitionView, setDentitionView] = useState<Dentition>("permanente");
   const [selectedToothNums, setSelectedToothNums] = useState<string[]>([]);
@@ -835,18 +827,11 @@ export function Odontograma({ patientId }: { patientId: string }) {
             {/* Procedimento */}
             <div className="space-y-1">
               <Label className="text-xs">Procedimento *</Label>
-              <Input
-                list="odontogram-procedures-list"
-                className="text-sm"
-                placeholder="Ex: Extração, Restauração, Canal..."
+              <ProcedimentoSelect
+                className="h-9 text-sm"
                 value={form.procedureDescription}
-                onChange={(e) => setForm({ ...form, procedureDescription: e.target.value })}
+                onChange={(v) => setForm((f) => ({ ...f, procedureDescription: v }))}
               />
-              <datalist id="odontogram-procedures-list">
-                {procedureSuggestions.map((desc) => (
-                  <option key={desc} value={desc} />
-                ))}
-              </datalist>
             </div>
 
             {/* Situação */}

@@ -1,3 +1,5 @@
+import { ScrollComSetas } from '@/components/ScrollComSetas';
+import { ProcedimentoSelect } from '@/components/ProcedimentoSelect';
 import { useState } from 'react';
 import { StorageImage } from '@/components/StorageImage';
 import { useParams, useNavigate } from 'react-router-dom';
@@ -90,7 +92,6 @@ const ProntuarioPaciente = () => {
   const transactions = id ? getTransactionsByPatientId(id) : [];
   const odontogramProcs = id ? getOdontogramByPatientId(id) : [];
   const anamneseResponses = id ? getAnamneseByPatientId(id) : [];
-  const procedureSuggestions = [...new Set(odontogramProcs.map(p => p.procedureDescription).filter(Boolean))];
 
   const handlePrint = () => {
     if (!patient) return;
@@ -541,7 +542,7 @@ const ProntuarioPaciente = () => {
       </Card>
 
       <Tabs defaultValue="cadastro" className="w-full mt-6">
-        <div className="border-b border-border overflow-x-auto">
+        <ScrollComSetas className="border-b border-border">
           <TabsList className="inline-flex h-14 items-center bg-transparent p-0 gap-0 min-w-max">
             {(
               [
@@ -566,7 +567,7 @@ const ProntuarioPaciente = () => {
               </TabsTrigger>
             ))}
           </TabsList>
-        </div>
+        </ScrollComSetas>
 
         {/* ── ABA CADASTRO ────────────────────────────────────────── */}
         <TabsContent value="cadastro" className="mt-4">
@@ -859,22 +860,10 @@ const ProntuarioPaciente = () => {
                   </div>
                   <div>
                     <Label>Procedimento</Label>
-                    <Input
+                    <ProcedimentoSelect
                       value={lancamentoData.description}
-                      onChange={(e) => setLancamentoData({ ...lancamentoData, description: e.target.value })}
-                      placeholder="Ex: Clareamento, Extração..."
-                      list="lancamento-proc-suggestions"
+                      onChange={(value) => setLancamentoData((d) => ({ ...d, description: value }))}
                     />
-                    {procedureSuggestions.length > 0 && (
-                      <datalist id="lancamento-proc-suggestions">
-                        {procedureSuggestions.map(s => <option key={s} value={s} />)}
-                      </datalist>
-                    )}
-                    {procedureSuggestions.length > 0 && !lancamentoData.description && (
-                      <p className="text-xs text-muted-foreground mt-1">
-                        Sugestões do odontograma disponíveis
-                      </p>
-                    )}
                   </div>
                   <div className="flex gap-2 justify-end">
                     <Button type="button" variant="outline" onClick={() => setIsLancamentoOpen(false)}>Cancelar</Button>
@@ -970,22 +959,10 @@ const ProntuarioPaciente = () => {
                   </div>
                   <div>
                     <Label>Procedimento</Label>
-                    <Input
+                    <ProcedimentoSelect
                       value={planoData.description}
-                      onChange={(e) => setPlanoData({ ...planoData, description: e.target.value })}
-                      placeholder="Ex: Tratamento ortodôntico..."
-                      list="plano-proc-suggestions"
+                      onChange={(value) => setPlanoData((d) => ({ ...d, description: value }))}
                     />
-                    {procedureSuggestions.length > 0 && (
-                      <datalist id="plano-proc-suggestions">
-                        {procedureSuggestions.map(s => <option key={s} value={s} />)}
-                      </datalist>
-                    )}
-                    {procedureSuggestions.length > 0 && !planoData.description && (
-                      <p className="text-xs text-muted-foreground mt-1">
-                        Sugestões do odontograma disponíveis
-                      </p>
-                    )}
                   </div>
                   <div className="flex gap-2 justify-end">
                     <Button type="button" variant="outline" onClick={() => setIsPlanoOpen(false)}>Cancelar</Button>
