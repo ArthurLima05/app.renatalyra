@@ -763,6 +763,14 @@ export default function Agendamentos() {
     return marcados.length > 0 ? marcados : agendaProfessionals;
   }, [agendaProfessionals, proFilter]);
 
+  // Dentistas que viram coluna num dia: quem tem consulta naquele dia (respeitando o filtro). Sem consulta, todos os visíveis.
+  const lanesForDay = (day: Date): Professional[] => {
+    if (!showProfessional) return [];
+    const ids = new Set(getAppointmentsForDay(day).map((a) => a.professionalId));
+    const doDia = visiblePros.filter((p) => ids.has(p.id));
+    return doDia.length > 0 ? doDia : visiblePros;
+  };
+
   const AgendaLegend = () => (
     <div className="space-y-2">
       {categories.length > 0 && (
@@ -801,10 +809,7 @@ export default function Agendamentos() {
           "hover:brightness-95 hover:shadow-md hover:-translate-y-px",
           compact ? "p-1 text-sm" : "p-2 text-sm",
         )}
-        style={{
-          ...styleFor(app.category),
-          ...(showProfessional ? { borderLeft: `4px solid ${dentistAccent(pro?.name)}` } : {}),
-        }}
+        style={styleFor(app.category)}
         title={[app.patientName, app.category, pro?.name, app.notes].filter(Boolean).join(" · ")}
         onClick={() => setDetailAppointment(app)}
       >
@@ -860,7 +865,7 @@ export default function Agendamentos() {
   const TimeGrid = ({ days, className }: { days: Date[]; className?: string }) => {
     const isSingleDay = days.length === 1;
     const totalH = TIME_SLOTS.length * SLOT_HEIGHT;
-    const lanes: (Professional | null)[] = isSingleDay && showProfessional && visiblePros.length > 1 ? visiblePros : [null];
+    const lanes: (Professional | null)[] = isSingleDay && showProfessional ? lanesForDay(days[0]) : [null];
     const P = lanes.length;
 
     return (
@@ -883,7 +888,7 @@ export default function Agendamentos() {
               className={cn("bg-muted border-b border-r flex flex-col", dayHoliday && "bg-amber-100 dark:bg-amber-950/40")}
               style={{ gridRow: 1, gridColumn: `${di * P + 2} / span ${P}` }}
             >
-              {P === 1 && (
+              {P === 1 && !lanes[0] && (
                 <div className={cn("px-1 py-1.5 text-center", todayDay && "bg-primary text-primary-foreground")}>
                   <div className={cn("text-[10px] font-medium uppercase tracking-wide",
                     todayDay ? "text-primary-foreground/80"
@@ -906,7 +911,7 @@ export default function Agendamentos() {
                   )}
                 </div>
               )}
-              {P > 1 && (
+              {lanes[0] && (
                 <div className="grid" style={{ gridTemplateColumns: `repeat(${P}, minmax(0, 1fr))` }}>
                   {lanes.map((pro, li) => pro && (
                     <div
@@ -1124,7 +1129,7 @@ export default function Agendamentos() {
                 </div>
               ) : null; })()}
               <div className="overflow-x-auto pb-2" style={{ WebkitOverflowScrolling: 'touch' }}>
-                <div style={{ minWidth: showProfessional && visiblePros.length > 1 ? 56 + visiblePros.length * 150 : undefined }}>
+                <div style={{ minWidth: showProfessional && lanesForDay(calendarDate).length > 1 ? 56 + lanesForDay(calendarDate).length * 150 : undefined }}>
                   <TimeGrid days={[calendarDate]} />
                 </div>
               </div>
@@ -1203,7 +1208,7 @@ export default function Agendamentos() {
                           const pro = professionals.find((p) => p.id === app.professionalId);
                           return (
                             <div key={app.id} className="text-xs rounded px-1 py-0.5 truncate flex items-center gap-1"
-                              style={{ ...styleFor(app.category), ...(showProfessional ? { borderLeft: `3px solid ${dentistAccent(pro?.name)}` } : {}) }}>
+                              style={styleFor(app.category)}>
                               <span className={cn("inline-block w-1.5 h-1.5 rounded-full flex-shrink-0", SEMAPHORE_DOT[app.status])} />
                               {app.time} {app.patientName}
                             </div>
