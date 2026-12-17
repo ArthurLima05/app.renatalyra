@@ -763,13 +763,8 @@ export default function Agendamentos() {
     return marcados.length > 0 ? marcados : agendaProfessionals;
   }, [agendaProfessionals, proFilter]);
 
-  // Dentistas que viram coluna num dia: quem tem consulta naquele dia (respeitando o filtro). Sem consulta, todos os visíveis.
-  const lanesForDay = (day: Date): Professional[] => {
-    if (!showProfessional) return [];
-    const ids = new Set(getAppointmentsForDay(day).map((a) => a.professionalId));
-    const doDia = visiblePros.filter((p) => ids.has(p.id));
-    return doDia.length > 0 ? doDia : visiblePros;
-  };
+  // Dia: uma coluna para cada dentista visível (respeitando o filtro).
+  const lanesForDay = (_day: Date): Professional[] => (showProfessional && visiblePros.length > 1 ? visiblePros : []);
 
   const AgendaLegend = () => (
     <div className="space-y-2">
@@ -865,7 +860,7 @@ export default function Agendamentos() {
   const TimeGrid = ({ days, className }: { days: Date[]; className?: string }) => {
     const isSingleDay = days.length === 1;
     const totalH = TIME_SLOTS.length * SLOT_HEIGHT;
-    const lanes: (Professional | null)[] = isSingleDay && showProfessional ? lanesForDay(days[0]) : [null];
+    const lanes: (Professional | null)[] = isSingleDay && lanesForDay(days[0]).length > 0 ? lanesForDay(days[0]) : [null];
     const P = lanes.length;
 
     return (
