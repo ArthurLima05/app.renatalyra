@@ -35,3 +35,6 @@ verify_jwt = false
 
 [functions.return-alert-optout]
 verify_jwt = false
+
+[functions.assistente-whatsapp]
+verify_jwt = false
