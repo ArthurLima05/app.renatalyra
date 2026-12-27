@@ -80,7 +80,7 @@ export default async function handler(req, res) {
   if (!sessionId) return res.status(400).json({ ok: false, erro: 'Lançamento não informado.' });
 
   // 2) Dados do lançamento e do paciente (lidos pelo banco, não confiados ao navegador).
-  const { data: sessao, error: ep } = await sb.from('sessions').select('id, patient_id, amount, procedure, payment_status').eq('id', sessionId).maybeSingle();
+  const { data: sessao, error: ep } = await sb.from('sessions').select('id, patient_id, amount, payment_status').eq('id', sessionId).maybeSingle();
   if (ep || !sessao) return res.status(404).json({ ok: false, erro: 'Lançamento não encontrado.' });
   const totalPlano = Math.round(Number(sessao.amount) * 100) / 100;
   const { data: pagas } = await sb.from('installments').select('id').eq('session_id', sessionId).eq('paid', true).limit(1);
