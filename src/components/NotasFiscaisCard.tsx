@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Download, FileText } from "lucide-react";
-import { abrirPdfNota, baixarXmlNota } from "@/utils/nfseDownload";
+import { baixarPdfNota, baixarXmlNota } from "@/utils/nfseDownload";
 import { useToast } from "@/hooks/use-toast";
 import { format, startOfMonth, addMonths } from "date-fns";
 import { ptBR } from "date-fns/locale";
@@ -34,8 +34,11 @@ export function NotasFiscaisCard({ mes }: { mes: Date }) {
 
   const baixar = async (n: NotaRow, tipo: "pdf" | "xml") => {
     const nome = `nota-${n.tomador_nome.split(" ")[0]}-${format(new Date(n.created_at), "yyyy-MM-dd")}`;
-    const erro = tipo === "pdf" ? await abrirPdfNota(n.id) : await baixarXmlNota(n.id, nome);
-    if (erro) toast({ title: "Não foi possível baixar", description: erro, variant: "destructive" });
+    const erro = tipo === "pdf" ? await baixarPdfNota(n.id, nome) : await baixarXmlNota(n.id, nome);
+    if (erro) {
+      const aviso = erro.startsWith("O PDF oficial");
+      toast({ title: aviso ? "PDF do sistema" : "Não foi possível baixar", description: erro, variant: aviso ? "default" : "destructive" });
+    }
   };
 
   useEffect(() => {
@@ -125,6 +128,11 @@ export function NotasFiscaisCard({ mes }: { mes: Date }) {
                         <>
                           <Button size="sm" variant="outline" className="h-7 px-2 text-xs gap-1" onClick={() => baixar(n, "pdf")}><Download className="h-3 w-3" />PDF</Button>
                           <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => baixar(n, "xml")}>XML</Button>
+                          {n.chave_acesso && (
+                            <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" asChild>
+                              <a href={`https://www.nfse.gov.br/ConsultaPublica/?tpc=1&chave=${n.chave_acesso}`} target="_blank" rel="noreferrer" title="Abrir a nota no portal oficial da NFS-e">Portal</a>
+                            </Button>
+                          )}
                         </>
                       )}
                     </TableCell>

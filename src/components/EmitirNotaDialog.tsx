@@ -7,7 +7,7 @@ import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription,
 } from "@/components/ui/dialog";
 import { FileText, Loader2, Download } from "lucide-react";
-import { abrirPdfNota, baixarXmlNota } from "@/utils/nfseDownload";
+import { baixarPdfNota, baixarXmlNota } from "@/utils/nfseDownload";
 import { format } from "date-fns";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
@@ -68,9 +68,12 @@ export function EmitirNotaDialog({ sessionId, title, patientName, total, disable
   const baixar = async (n: NotaRow, tipo: "pdf" | "xml") => {
     setBaixando(n.id + tipo);
     const nome = `nota-${patientName.split(" ")[0]}-${format(new Date(n.created_at), "yyyy-MM-dd")}`;
-    const erro = tipo === "pdf" ? await abrirPdfNota(n.id) : await baixarXmlNota(n.id, nome);
+    const erro = tipo === "pdf" ? await baixarPdfNota(n.id, nome) : await baixarXmlNota(n.id, nome);
     setBaixando(null);
-    if (erro) toast({ title: "Não foi possível baixar", description: erro, variant: "destructive" });
+    if (erro) {
+      const aviso = erro.startsWith("O PDF oficial");
+      toast({ title: aviso ? "PDF do sistema" : "Não foi possível baixar", description: erro, variant: aviso ? "default" : "destructive" });
+    }
   };
 
   const emitir = async () => {
@@ -175,6 +178,11 @@ export function EmitirNotaDialog({ sessionId, title, patientName, total, disable
                             {baixando === n.id + "pdf" ? <Loader2 className="h-3 w-3 animate-spin" /> : <Download className="h-3 w-3" />}PDF
                           </Button>
                           <Button size="sm" variant="ghost" className="h-6 px-2 text-xs" disabled={baixando !== null} onClick={() => baixar(n, "xml")}>XML</Button>
+                          {n.chave_acesso && (
+                            <Button size="sm" variant="ghost" className="h-6 px-2 text-xs" asChild>
+                              <a href={`https://www.nfse.gov.br/ConsultaPublica/?tpc=1&chave=${n.chave_acesso}`} target="_blank" rel="noreferrer" title="Abrir a nota no portal oficial da NFS-e">Portal</a>
+                            </Button>
+                          )}
                         </>
                       )}
                     </span>
