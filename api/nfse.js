@@ -1,4 +1,4 @@
-// Emissão de NFS-e (Portal Nacional) a partir de um plano de tratamento.
+// Emissão de NFS-e (Portal Nacional) a partir de um lançamento financeiro pago.
 // Roda na Vercel (Node) porque o governo exige conexão com certificado digital (mTLS),
 // o que a função do Supabase não consegue fazer.
 //
@@ -76,15 +76,18 @@ export default async function handler(req, res) {
   const userId = u.user.id;
 
   const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});
-  const planId = String(body.planId || '');
-  if (!planId) return res.status(400).json({ ok: false, erro: 'Plano de tratamento não informado.' });
+  const sessionId = String(body.sessionId || '');
+  if (!sessionId) return res.status(400).json({ ok: false, erro: 'Lançamento não informado.' });
 
-  // 2) Dados do plano e do paciente (lidos pelo banco, não confiados ao navegador).
-  const { data: plano, error: ep } = await sb.from('treatment_plans').select('id, title, patient_id').eq('id', planId).maybeSingle();
-  if (ep || !plano) return res.status(404).json({ ok: false, erro: 'Plano de tratamento não encontrado.' });
-  const { data: itens } = await sb.from('treatment_plan_items').select('quantity, unit_value').eq('plan_id', planId);
-  const totalPlano = Math.round((itens || []).reduce((s, i) => s + Number(i.quantity) * Number(i.unit_value), 0) * 100) / 100;
-  const { data: pac } = await sb.from('patients').select('id, full_name, cpf').eq('id', plano.patient_id).maybeSingle();
+  // 2) Dados do lançamento e do paciente (lidos pelo banco, não confiados ao navegador).
+  const { data: sessao, error: ep } = await sb.from('sessions').select('id, patient_id, amount, procedure, payment_status').eq('id', sessionId).maybeSingle();
+  if (ep || !sessao) return res.status(404).json({ ok: false, erro: 'Lançamento não encontrado.' });
+  const totalPlano = Math.round(Number(sessao.amount) * 100) / 100;
+  const { data: pagas } = await sb.from('installments').select('id').eq('session_id', sessionId).eq('paid', true).limit(1);
+  if (sessao.payment_status !== 'pago' && !pagas?.length) {
+    return res.status(400).json({ ok: false, erro: 'Registre um pagamento antes de emitir a nota.' });
+  }
+  const { data: pac } = await sb.from('patients').select('id, full_name, cpf').eq('id', sessao.patient_id).maybeSingle();
   if (!pac) return res.status(404).json({ ok: false, erro: 'Paciente não encontrado.' });
 
   const cpfTomador = String(body.tomadorCpf || pac.cpf || '').replace(/\D/g, '');
@@ -97,14 +100,14 @@ export default async function handler(req, res) {
   const descricao = semAcento(body.descricao || 'TRATAMENTO ODONTOLOGICO').slice(0, 500);
 
   // 3) Evita emitir duas vezes a nota do mesmo tratamento por engano.
-  const { data: jaTem } = await sb.from('nfse_notas').select('id').eq('plan_id', planId).eq('ambiente', ambiente).eq('status', 'emitida').limit(1);
+  const { data: jaTem } = await sb.from('nfse_notas').select('id').eq('session_id', sessionId).eq('ambiente', ambiente).eq('status', 'emitida').limit(1);
   if (jaTem?.length && !body.confirmarDuplicada) {
-    return res.status(409).json({ ok: false, duplicada: true, erro: 'Este tratamento já tem uma nota emitida.' });
+    return res.status(409).json({ ok: false, duplicada: true, erro: 'Este lançamento já tem uma nota emitida.' });
   }
 
   const registrarErro = async (nDps, msg) => {
     await sb.from('nfse_notas').insert({
-      patient_id: pac.id, plan_id: planId, ambiente, serie: SERIE, n_dps: nDps, valor, descricao,
+      patient_id: pac.id, session_id: sessionId, ambiente, serie: SERIE, n_dps: nDps, valor, descricao,
       tomador_cpf: cpfTomador, tomador_nome: nomeTomador, status: 'erro', erro: String(msg).slice(0, 2000), emitida_por: userId,
     });
   };
@@ -154,7 +157,7 @@ export default async function handler(req, res) {
     if (j && typeof j.nfseXmlGZipB64 === 'string' && j.chaveAcesso) {
       const xmlNfse = zlib.gunzipSync(Buffer.from(j.nfseXmlGZipB64, 'base64')).toString('utf8');
       const { error: ei } = await sb.from('nfse_notas').insert({
-        patient_id: pac.id, plan_id: planId, ambiente, serie: SERIE, n_dps: nDps, valor, descricao,
+        patient_id: pac.id, session_id: sessionId, ambiente, serie: SERIE, n_dps: nDps, valor, descricao,
         tomador_cpf: cpfTomador, tomador_nome: nomeTomador, status: 'emitida',
         chave_acesso: j.chaveAcesso, xml_nfse: xmlNfse, emitida_por: userId,
       });

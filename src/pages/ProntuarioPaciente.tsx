@@ -9,6 +9,8 @@ import { useProntuario } from '@/contexts/ProntuarioContext';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { EmitirNotaDialog } from '@/components/EmitirNotaDialog';
+import { useNotasEmitidas } from '@/hooks/useNotasEmitidas';
 import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogDescription } from '@/components/ui/dialog';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
@@ -88,6 +90,7 @@ const ProntuarioPaciente = () => {
 
   const { canEdit, canDelete, canCreate, canView } = usePermissionsCtx();
   const patient = id ? getPatientById(id) : undefined;
+  const { comNota: notasComNota, recarregar: recarregarNotas } = useNotasEmitidas();
   const sessions = id ? getSessionsByPatientId(id) : [];
   const transactions = id ? getTransactionsByPatientId(id) : [];
   const odontogramProcs = id ? getOdontogramByPatientId(id) : [];
@@ -1038,6 +1041,22 @@ const ProntuarioPaciente = () => {
                             </div>
                           </div>
                         </div>
+
+                        {/* Nota fiscal: só depois de algum pagamento registrado */}
+                        {canView('financeiro') && (
+                          <div className="mt-3 pt-3 border-t">
+                            <EmitirNotaDialog
+                              sessionId={session.id}
+                              title={session.procedure}
+                              patientName={patient?.fullName ?? ""}
+                              total={session.amount}
+                              hasNota={notasComNota.has(session.id)}
+                              onEmitida={recarregarNotas}
+                              disabled={!canCreate('financeiro') || !(effectiveStatus === 'pago' || paidCount > 0)}
+                              disabledReason={!canCreate('financeiro') ? 'Sem permissão para emitir' : 'Registre um pagamento antes'}
+                            />
+                          </div>
+                        )}
 
                         {/* Ações para lançamento sem parcelas */}
                         {!hasInstallments && (effectiveStatus === 'em_aberto' || effectiveStatus === 'pago') && (

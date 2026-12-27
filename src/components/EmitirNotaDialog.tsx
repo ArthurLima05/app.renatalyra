@@ -6,7 +6,8 @@ import { Badge } from "@/components/ui/badge";
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription,
 } from "@/components/ui/dialog";
-import { FileText, Loader2 } from "lucide-react";
+import { FileText, Loader2, Download } from "lucide-react";
+import { baixarPdfNota, baixarXmlNota } from "@/utils/nfseDownload";
 import { format } from "date-fns";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
@@ -24,15 +25,17 @@ interface NotaRow {
 }
 
 interface Props {
-  planId: string;
-  planTitle: string;
+  sessionId: string;
+  title: string;
   patientName: string;
   total: number;
   disabled?: boolean;
+  disabledReason?: string;
+  hasNota?: boolean;
   onEmitida?: () => void;
 }
 
-export function EmitirNotaDialog({ planId, planTitle, patientName, total, disabled, onEmitida }: Props) {
+export function EmitirNotaDialog({ sessionId, title, patientName, total, disabled, disabledReason, hasNota, onEmitida }: Props) {
   const { toast } = useToast();
   const [open, setOpen] = useState(false);
   const [valor, setValor] = useState("");
@@ -40,13 +43,14 @@ export function EmitirNotaDialog({ planId, planTitle, patientName, total, disabl
   const [enviando, setEnviando] = useState(false);
   const [notas, setNotas] = useState<NotaRow[]>([]);
   const [duplicada, setDuplicada] = useState(false);
+  const [baixando, setBaixando] = useState<string | null>(null);
   const [resultado, setResultado] = useState<{ ok: boolean; texto: string } | null>(null);
 
   const carregarNotas = async () => {
     const { data } = await (supabase as any)
       .from("nfse_notas")
       .select("id, ambiente, valor, status, chave_acesso, erro, created_at")
-      .eq("plan_id", planId)
+      .eq("session_id", sessionId)
       .order("created_at", { ascending: false });
     setNotas((data as NotaRow[]) ?? []);
   };
@@ -59,6 +63,14 @@ export function EmitirNotaDialog({ planId, planTitle, patientName, total, disabl
     carregarNotas();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
+
+  const baixar = async (n: NotaRow, tipo: "pdf" | "xml") => {
+    setBaixando(n.id + tipo);
+    const nome = `nota-${patientName.split(" ")[0]}-${format(new Date(n.created_at), "yyyy-MM-dd")}`;
+    const erro = tipo === "pdf" ? await baixarPdfNota(n.id, nome) : await baixarXmlNota(n.id, nome);
+    setBaixando(null);
+    if (erro) toast({ title: "Não foi possível baixar", description: erro, variant: "destructive" });
+  };
 
   const emitir = async () => {
     const v = Number(valor.replace(/\./g, "").replace(",", "."));
@@ -73,12 +85,12 @@ export function EmitirNotaDialog({ planId, planTitle, patientName, total, disabl
       const r = await fetch("/api/nfse", {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${sess.session?.access_token ?? ""}` },
-        body: JSON.stringify({ planId, valor: v, descricao, confirmarDuplicada: duplicada }),
+        body: JSON.stringify({ sessionId, valor: v, descricao, confirmarDuplicada: duplicada }),
       });
       const j = await r.json().catch(() => ({}));
       if (j.duplicada) {
         setDuplicada(true);
-        setResultado({ ok: false, texto: "Este tratamento já tem uma nota emitida. Clique em “Emitir mesmo assim” se for outra nota." });
+        setResultado({ ok: false, texto: "Este lançamento já tem uma nota emitida. Clique em “Emitir mesmo assim” se for outra nota." });
       } else if (j.ok) {
         setResultado({
           ok: true,
@@ -102,10 +114,12 @@ export function EmitirNotaDialog({ planId, planTitle, patientName, total, disabl
   return (
     <>
       <Button
-        variant="ghost" size="icon" className="h-8 w-8" title="Emitir nota fiscal"
+        variant="outline" size="sm" className="text-xs h-8"
+        title={disabled ? disabledReason : "Emitir ou baixar nota fiscal"}
         onClick={() => setOpen(true)} disabled={disabled}
       >
-        <FileText className="h-4 w-4" />
+        <FileText className="h-3.5 w-3.5 mr-1.5" />
+        {hasNota ? "Nota fiscal ✓" : "Nota fiscal"}
       </Button>
 
       <Dialog open={open} onOpenChange={setOpen}>
@@ -113,7 +127,7 @@ export function EmitirNotaDialog({ planId, planTitle, patientName, total, disabl
           <DialogHeader>
             <DialogTitle>Emitir nota fiscal</DialogTitle>
             <DialogDescription>
-              {patientName} · {planTitle}
+              {patientName} · {title}
             </DialogDescription>
           </DialogHeader>
 
@@ -143,6 +157,14 @@ export function EmitirNotaDialog({ planId, planTitle, patientName, total, disabl
                     <span className="flex items-center gap-1">
                       {n.ambiente === "teste" && <Badge variant="outline">teste</Badge>}
                       <Badge variant={n.status === "emitida" ? "secondary" : "destructive"}>{n.status}</Badge>
+                      {n.status === "emitida" && (
+                        <>
+                          <Button size="sm" variant="outline" className="h-6 px-2 text-xs gap-1" disabled={baixando !== null} onClick={() => baixar(n, "pdf")}>
+                            {baixando === n.id + "pdf" ? <Loader2 className="h-3 w-3 animate-spin" /> : <Download className="h-3 w-3" />}PDF
+                          </Button>
+                          <Button size="sm" variant="ghost" className="h-6 px-2 text-xs" disabled={baixando !== null} onClick={() => baixar(n, "xml")}>XML</Button>
+                        </>
+                      )}
                     </span>
                   </div>
                 ))}

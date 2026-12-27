@@ -23,6 +23,8 @@ import { ptBR } from 'date-fns/locale';
 import { cn } from '@/lib/utils';
 import * as XLSX from 'xlsx';
 import { NotasFiscaisCard } from '@/components/NotasFiscaisCard';
+import { EmitirNotaDialog } from '@/components/EmitirNotaDialog';
+import { useNotasEmitidas } from '@/hooks/useNotasEmitidas';
 
 type DatePeriod = 'hoje' | 'semana' | 'mes' | 'ano' | 'personalizado';
 
@@ -125,6 +127,7 @@ export default function Financeiro() {
   const [relatorioMes, setRelatorioMes] = useState(startOfMonth(new Date()));
   const [showFullRelatorio, setShowFullRelatorio] = useState(false);
   const [showCaixaDiaria, setShowCaixaDiaria] = useState(false);
+  const { comNota: notasComNota, recarregar: recarregarNotas } = useNotasEmitidas();
   const [showSaidas, setShowSaidas] = useState(false);
   const [deletingTransaction, setDeletingTransaction] = useState<{ id: string; sessionId?: string; description: string } | null>(null);
   const [metaMensalInput, setMetaMensalInput] = useState<string>('');
@@ -1291,7 +1294,19 @@ export default function Financeiro() {
                                       </TableCell>
                                       <TableCell className="text-sm py-2.5 text-muted-foreground">{pmLabel(item.paymentMethod, item.installmentCount)}</TableCell>
                                       <TableCell className="text-center text-sm py-2.5 text-muted-foreground">{item.installmentCount && item.installmentCount > 1 ? `${item.installmentCount}x` : ''}</TableCell>
-                                      <TableCell className="text-center py-2.5">
+                                      <TableCell className="text-center py-2.5 whitespace-nowrap">
+                                        {item.sessionId && (
+                                          <EmitirNotaDialog
+                                            sessionId={item.sessionId}
+                                            title={item.service ?? ''}
+                                            patientName={item.clientName}
+                                            total={sessions.find(s => s.id === item.sessionId)?.amount ?? item.amount}
+                                            hasNota={notasComNota.has(item.sessionId)}
+                                            onEmitida={recarregarNotas}
+                                            disabled={!canCreate('financeiro')}
+                                            disabledReason="Sem permissão para emitir"
+                                          />
+                                        )}
                                         <Button
                                           variant="ghost"
                                           size="icon"

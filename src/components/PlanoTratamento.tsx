@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState } from "react";
 import { useProntuario } from "@/contexts/ProntuarioContext";
 import { useClinic } from "@/contexts/ClinicContext";
 import { usePermissionsCtx } from "@/contexts/PermissionsContext";
@@ -23,8 +23,6 @@ import { ptBR } from "date-fns/locale";
 import { TreatmentPlan, TreatmentPlanItem, TreatmentPlanStatus } from "@/types";
 import { generatePlanoTratamentoHtml } from "@/utils/printPlanoTratamento";
 import logoUrl from "@/assets/LightLogo.svg";
-import { EmitirNotaDialog } from "@/components/EmitirNotaDialog";
-import { supabase } from "@/integrations/supabase/client";
 
 const fmtBRL = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 
@@ -71,15 +69,6 @@ export function PlanoTratamento({ patientId, patientName }: { patientId: string;
   const [notes, setNotes] = useState("");
   const [items, setItems] = useState<ItemDraft[]>([emptyItem(0)]);
   const [saving, setSaving] = useState(false);
-  const [planosComNota, setPlanosComNota] = useState<Set<string>>(new Set());
-
-  const carregarNotas = useCallback(async () => {
-    const { data } = await (supabase as any)
-      .from("nfse_notas").select("plan_id").eq("patient_id", patientId).eq("status", "emitida");
-    setPlanosComNota(new Set(((data as { plan_id: string | null }[]) ?? []).map((n) => n.plan_id).filter(Boolean) as string[]));
-  }, [patientId]);
-
-  useEffect(() => { carregarNotas(); }, [carregarNotas]);
 
   const toggleExpanded = (id: string) => {
     setExpanded((prev) => {
@@ -223,7 +212,6 @@ export function PlanoTratamento({ patientId, patientName }: { patientId: string;
                         <div className="flex items-center gap-2 flex-wrap">
                           <p className="font-medium truncate">{plan.title}</p>
                           <Badge variant={STATUS_VARIANT[plan.status]}>{STATUS_LABEL[plan.status]}</Badge>
-                          {planosComNota.has(plan.id) && <Badge variant="outline">Nota emitida</Badge>}
                         </div>
                         <p className="text-xs text-muted-foreground mt-0.5">
                           {format(plan.createdAt, "dd/MM/yyyy", { locale: ptBR })}
@@ -234,14 +222,6 @@ export function PlanoTratamento({ patientId, patientName }: { patientId: string;
                     </button>
 
                     <div className="flex items-center gap-1 shrink-0">
-                      <EmitirNotaDialog
-                        planId={plan.id}
-                        planTitle={plan.title}
-                        patientName={patientName}
-                        total={planTotal}
-                        onEmitida={carregarNotas}
-                        disabled={!canCreate("financeiro") || planTotal <= 0}
-                      />
                       <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => handlePrint(plan)}>
                         <Printer className="h-4 w-4" />
                       </Button>

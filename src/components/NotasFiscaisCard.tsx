@@ -4,6 +4,8 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Download, FileText } from "lucide-react";
+import { baixarPdfNota, baixarXmlNota } from "@/utils/nfseDownload";
+import { useToast } from "@/hooks/use-toast";
 import { format, startOfMonth, addMonths } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import * as XLSX from "xlsx";
@@ -28,6 +30,13 @@ const fmtCpf = (c: string) => c.replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/, "$1.$2
 export function NotasFiscaisCard({ mes }: { mes: Date }) {
   const [notas, setNotas] = useState<NotaRow[]>([]);
   const [carregando, setCarregando] = useState(true);
+  const { toast } = useToast();
+
+  const baixar = async (n: NotaRow, tipo: "pdf" | "xml") => {
+    const nome = `nota-${n.tomador_nome.split(" ")[0]}-${format(new Date(n.created_at), "yyyy-MM-dd")}`;
+    const erro = tipo === "pdf" ? await baixarPdfNota(n.id, nome) : await baixarXmlNota(n.id, nome);
+    if (erro) toast({ title: "Não foi possível baixar", description: erro, variant: "destructive" });
+  };
 
   useEffect(() => {
     let vivo = true;
@@ -96,6 +105,7 @@ export function NotasFiscaisCard({ mes }: { mes: Date }) {
                   <TableHead>Paciente</TableHead>
                   <TableHead className="text-right">Valor</TableHead>
                   <TableHead>Status</TableHead>
+                  <TableHead></TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -109,6 +119,14 @@ export function NotasFiscaisCard({ mes }: { mes: Date }) {
                         {n.ambiente === "teste" && <Badge variant="outline">teste</Badge>}
                         <Badge variant={n.status === "emitida" ? "secondary" : "destructive"}>{n.status}</Badge>
                       </span>
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap text-right">
+                      {n.status === "emitida" && (
+                        <>
+                          <Button size="sm" variant="outline" className="h-7 px-2 text-xs gap-1" onClick={() => baixar(n, "pdf")}><Download className="h-3 w-3" />PDF</Button>
+                          <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => baixar(n, "xml")}>XML</Button>
+                        </>
+                      )}
                     </TableCell>
                   </TableRow>
                 ))}
