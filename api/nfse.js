@@ -135,12 +135,14 @@ export default async function handler(req, res) {
     const id = `DPS${MUNICIPIO}1${cpfPrest.padStart(14, '0')}${SERIE.padStart(5, '0')}${String(nDps).padStart(15, '0')}`;
     // Teste: o governo ainda não conhece a Dra. como autônoma (usa 0). Produção: 5 = Profissional Autônomo.
     const regEsp = ambiente === 'producao' ? 5 : 0;
+    // Teste usa o layout 1.02; produção ainda usa o 1.01 (sem finNFSe e sem indDest).
+    const v102 = ambiente !== 'producao';
     const xml =
-      `<DPS xmlns="http://www.sped.fazenda.gov.br/nfse" versao="${ambiente === 'producao' ? '1.01' : '1.02'}"><infDPS Id="${id}">` +
+      `<DPS xmlns="http://www.sped.fazenda.gov.br/nfse" versao="${v102 ? '1.02' : '1.01'}"><infDPS Id="${id}">` +
       `<tpAmb>${ambiente === 'producao' ? 1 : 2}</tpAmb><dhEmi>${dhEmi}</dhEmi><verAplic>clinica1.0</verAplic><serie>${SERIE}</serie><nDPS>${nDps}</nDPS>` +
-      `<dCompet>${dCompet}</dCompet><tpEmit>1</tpEmit><finNFSe>0</finNFSe><cLocEmi>${MUNICIPIO}</cLocEmi>` +
+      `<dCompet>${dCompet}</dCompet><tpEmit>1</tpEmit>${v102 ? '<finNFSe>0</finNFSe>' : ''}<cLocEmi>${MUNICIPIO}</cLocEmi>` +
       `<prest><CPF>${cpfPrest}</CPF><IM>${INSCRICAO_MUNICIPAL}</IM><regTrib><opSimpNac>1</opSimpNac><regEspTrib>${regEsp}</regEspTrib></regTrib></prest>` +
-      `<toma><CPF>${cpfTomador}</CPF><xNome>${nomeTomador}</xNome></toma><indDest>0</indDest>` +
+      `<toma><CPF>${cpfTomador}</CPF><xNome>${nomeTomador}</xNome></toma>${v102 ? '<indDest>0</indDest>' : ''}` +
       `<serv><locPrest><cLocPrestacao>${MUNICIPIO}</cLocPrestacao></locPrest>` +
       `<cServ><cTribNac>041201</cTribNac><cTribMun>501</cTribMun><cNBS>123012300</cNBS><xDescServ>${descricao}</xDescServ></cServ></serv>` +
       `<valores><vServPrest><vServ>${valor.toFixed(2)}</vServ></vServPrest>` +
