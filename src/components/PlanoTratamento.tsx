@@ -23,6 +23,7 @@ import { ptBR } from "date-fns/locale";
 import { TreatmentPlan, TreatmentPlanItem, TreatmentPlanStatus } from "@/types";
 import { generatePlanoTratamentoHtml } from "@/utils/printPlanoTratamento";
 import logoUrl from "@/assets/LightLogo.svg";
+import { EmitirNotaDialog } from "@/components/EmitirNotaDialog";
 
 const fmtBRL = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 
@@ -222,6 +223,13 @@ export function PlanoTratamento({ patientId, patientName }: { patientId: string;
                     </button>
 
                     <div className="flex items-center gap-1 shrink-0">
+                      <EmitirNotaDialog
+                        planId={plan.id}
+                        planTitle={plan.title}
+                        patientName={patientName}
+                        total={planTotal}
+                        disabled={!canCreate("financeiro") || planTotal <= 0}
+                      />
                       <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => handlePrint(plan)}>
                         <Printer className="h-4 w-4" />
                       </Button>
