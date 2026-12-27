@@ -136,7 +136,7 @@ export default async function handler(req, res) {
     // Teste: o governo ainda não conhece a Dra. como autônoma (usa 0). Produção: 5 = Profissional Autônomo.
     const regEsp = ambiente === 'producao' ? 5 : 0;
     const xml =
-      `<DPS xmlns="http://www.sped.fazenda.gov.br/nfse" versao="1.02"><infDPS Id="${id}">` +
+      `<DPS xmlns="http://www.sped.fazenda.gov.br/nfse" versao="${ambiente === 'producao' ? '1.01' : '1.02'}"><infDPS Id="${id}">` +
       `<tpAmb>${ambiente === 'producao' ? 1 : 2}</tpAmb><dhEmi>${dhEmi}</dhEmi><verAplic>clinica1.0</verAplic><serie>${SERIE}</serie><nDPS>${nDps}</nDPS>` +
       `<dCompet>${dCompet}</dCompet><tpEmit>1</tpEmit><finNFSe>0</finNFSe><cLocEmi>${MUNICIPIO}</cLocEmi>` +
       `<prest><CPF>${cpfPrest}</CPF><IM>${INSCRICAO_MUNICIPAL}</IM><regTrib><opSimpNac>1</opSimpNac><regEspTrib>${regEsp}</regEspTrib></regTrib></prest>` +
