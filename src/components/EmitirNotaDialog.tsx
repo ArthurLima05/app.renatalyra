@@ -29,9 +29,10 @@ interface Props {
   patientName: string;
   total: number;
   disabled?: boolean;
+  onEmitida?: () => void;
 }
 
-export function EmitirNotaDialog({ planId, planTitle, patientName, total, disabled }: Props) {
+export function EmitirNotaDialog({ planId, planTitle, patientName, total, disabled, onEmitida }: Props) {
   const { toast } = useToast();
   const [open, setOpen] = useState(false);
   const [valor, setValor] = useState("");
@@ -86,6 +87,7 @@ export function EmitirNotaDialog({ planId, planTitle, patientName, total, disabl
             : "Nota emitida com sucesso.",
         });
         setDuplicada(false);
+        onEmitida?.();
       } else {
         setResultado({ ok: false, texto: j.erro || "Não foi possível emitir a nota." });
       }

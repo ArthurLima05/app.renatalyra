@@ -22,6 +22,7 @@ import { format, differenceInCalendarDays, startOfDay, endOfDay, startOfWeek, en
 import { ptBR } from 'date-fns/locale';
 import { cn } from '@/lib/utils';
 import * as XLSX from 'xlsx';
+import { NotasFiscaisCard } from '@/components/NotasFiscaisCard';
 
 type DatePeriod = 'hoje' | 'semana' | 'mes' | 'ano' | 'personalizado';
 
@@ -1332,6 +1333,9 @@ export default function Financeiro() {
           </Card>
         </motion.div>
       )}
+
+      {/* Notas fiscais emitidas (mesmo mês da Caixa Diária) */}
+      {canView('financeiro') && <NotasFiscaisCard mes={relatorioMes} />}
 
       {/* Relatório de Faturamento */}
       {canView('financeiro') && (
