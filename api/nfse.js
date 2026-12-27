@@ -135,7 +135,7 @@ export default async function handler(req, res) {
     const id = `DPS${MUNICIPIO}1${cpfPrest.padStart(14, '0')}${SERIE.padStart(5, '0')}${String(nDps).padStart(15, '0')}`;
     // Teste: o governo ainda não conhece a Dra. como autônoma (usa 0). Produção: 5 = Profissional Autônomo.
     const regEsp = ambiente === 'producao' ? 5 : 0;
-    // Teste usa o layout 1.02; produção ainda usa o 1.01 (sem finNFSe e sem indDest).
+    // Teste usa o layout 1.02; produção ainda usa o 1.01 (sem finNFSe e indDest; descrição antes da NBS).
     const v102 = ambiente !== 'producao';
     const xml =
       `<DPS xmlns="http://www.sped.fazenda.gov.br/nfse" versao="${v102 ? '1.02' : '1.01'}"><infDPS Id="${id}">` +
@@ -144,7 +144,7 @@ export default async function handler(req, res) {
       `<prest><CPF>${cpfPrest}</CPF><IM>${INSCRICAO_MUNICIPAL}</IM><regTrib><opSimpNac>1</opSimpNac><regEspTrib>${regEsp}</regEspTrib></regTrib></prest>` +
       `<toma><CPF>${cpfTomador}</CPF><xNome>${nomeTomador}</xNome></toma>${v102 ? '<indDest>0</indDest>' : ''}` +
       `<serv><locPrest><cLocPrestacao>${MUNICIPIO}</cLocPrestacao></locPrest>` +
-      `<cServ><cTribNac>041201</cTribNac><cTribMun>501</cTribMun><cNBS>123012300</cNBS><xDescServ>${descricao}</xDescServ></cServ></serv>` +
+      `<cServ><cTribNac>041201</cTribNac><cTribMun>501</cTribMun>${v102 ? `<cNBS>123012300</cNBS><xDescServ>${descricao}</xDescServ>` : `<xDescServ>${descricao}</xDescServ><cNBS>123012300</cNBS>`}</cServ></serv>` +
       `<valores><vServPrest><vServ>${valor.toFixed(2)}</vServ></vServPrest>` +
       `<trib><tribMun><tribISSQN>1</tribISSQN><tpRetISSQN>1</tpRetISSQN></tribMun><totTrib><indTotTrib>0</indTotTrib></totTrib></trib></valores>` +
       `</infDPS></DPS>`;
