@@ -84,12 +84,12 @@ export default async function handler(req, res) {
   if (ep || !plano) return res.status(404).json({ ok: false, erro: 'Plano de tratamento não encontrado.' });
   const { data: itens } = await sb.from('treatment_plan_items').select('quantity, unit_value').eq('plan_id', planId);
   const totalPlano = Math.round((itens || []).reduce((s, i) => s + Number(i.quantity) * Number(i.unit_value), 0) * 100) / 100;
-  const { data: pac } = await sb.from('patients').select('id, name, cpf').eq('id', plano.patient_id).maybeSingle();
+  const { data: pac } = await sb.from('patients').select('id, full_name, cpf').eq('id', plano.patient_id).maybeSingle();
   if (!pac) return res.status(404).json({ ok: false, erro: 'Paciente não encontrado.' });
 
   const cpfTomador = String(body.tomadorCpf || pac.cpf || '').replace(/\D/g, '');
   if (cpfTomador.length !== 11) return res.status(400).json({ ok: false, erro: 'O paciente precisa ter um CPF válido (11 números) no cadastro.' });
-  const nomeTomador = semAcento(body.tomadorNome || pac.name || '');
+  const nomeTomador = semAcento(body.tomadorNome || pac.full_name || '');
   if (!nomeTomador) return res.status(400).json({ ok: false, erro: 'Paciente sem nome.' });
 
   const valor = Math.round(Number(body.valor ?? totalPlano) * 100) / 100;
