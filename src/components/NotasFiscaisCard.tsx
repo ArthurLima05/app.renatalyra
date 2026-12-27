@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Download, FileText } from "lucide-react";
-import { baixarPdfNota, baixarXmlNota } from "@/utils/nfseDownload";
+import { abrirPdfNota, baixarXmlNota } from "@/utils/nfseDownload";
 import { useToast } from "@/hooks/use-toast";
 import { format, startOfMonth, addMonths } from "date-fns";
 import { ptBR } from "date-fns/locale";
@@ -34,7 +34,7 @@ export function NotasFiscaisCard({ mes }: { mes: Date }) {
 
   const baixar = async (n: NotaRow, tipo: "pdf" | "xml") => {
     const nome = `nota-${n.tomador_nome.split(" ")[0]}-${format(new Date(n.created_at), "yyyy-MM-dd")}`;
-    const erro = tipo === "pdf" ? await baixarPdfNota(n.id, nome) : await baixarXmlNota(n.id, nome);
+    const erro = tipo === "pdf" ? await abrirPdfNota(n.id) : await baixarXmlNota(n.id, nome);
     if (erro) toast({ title: "Não foi possível baixar", description: erro, variant: "destructive" });
   };
 

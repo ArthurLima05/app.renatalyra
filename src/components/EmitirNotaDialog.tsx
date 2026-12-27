@@ -7,7 +7,7 @@ import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription,
 } from "@/components/ui/dialog";
 import { FileText, Loader2, Download } from "lucide-react";
-import { baixarPdfNota, baixarXmlNota } from "@/utils/nfseDownload";
+import { abrirPdfNota, baixarXmlNota } from "@/utils/nfseDownload";
 import { format } from "date-fns";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
@@ -32,10 +32,11 @@ interface Props {
   disabled?: boolean;
   disabledReason?: string;
   hasNota?: boolean;
+  compact?: boolean;
   onEmitida?: () => void;
 }
 
-export function EmitirNotaDialog({ sessionId, title, patientName, total, disabled, disabledReason, hasNota, onEmitida }: Props) {
+export function EmitirNotaDialog({ sessionId, title, patientName, total, disabled, disabledReason, hasNota, compact, onEmitida }: Props) {
   const { toast } = useToast();
   const [open, setOpen] = useState(false);
   const [valor, setValor] = useState("");
@@ -67,7 +68,7 @@ export function EmitirNotaDialog({ sessionId, title, patientName, total, disable
   const baixar = async (n: NotaRow, tipo: "pdf" | "xml") => {
     setBaixando(n.id + tipo);
     const nome = `nota-${patientName.split(" ")[0]}-${format(new Date(n.created_at), "yyyy-MM-dd")}`;
-    const erro = tipo === "pdf" ? await baixarPdfNota(n.id, nome) : await baixarXmlNota(n.id, nome);
+    const erro = tipo === "pdf" ? await abrirPdfNota(n.id) : await baixarXmlNota(n.id, nome);
     setBaixando(null);
     if (erro) toast({ title: "Não foi possível baixar", description: erro, variant: "destructive" });
   };
@@ -113,14 +114,25 @@ export function EmitirNotaDialog({ sessionId, title, patientName, total, disable
 
   return (
     <>
-      <Button
-        variant="outline" size="sm" className="text-xs h-8"
-        title={disabled ? disabledReason : "Emitir ou baixar nota fiscal"}
-        onClick={() => setOpen(true)} disabled={disabled}
-      >
-        <FileText className="h-3.5 w-3.5 mr-1.5" />
-        {hasNota ? "Nota fiscal ✓" : "Nota fiscal"}
-      </Button>
+      {compact ? (
+        <Button
+          variant="ghost" size="icon"
+          className={`h-7 w-7 ${hasNota ? "text-emerald-600" : "text-muted-foreground hover:text-primary"}`}
+          title={disabled ? disabledReason : hasNota ? "Nota fiscal emitida (ver / baixar)" : "Emitir nota fiscal"}
+          onClick={() => setOpen(true)} disabled={disabled}
+        >
+          <FileText className="h-3.5 w-3.5" />
+        </Button>
+      ) : (
+        <Button
+          variant="outline" size="sm" className="text-xs h-8"
+          title={disabled ? disabledReason : "Emitir ou baixar nota fiscal"}
+          onClick={() => setOpen(true)} disabled={disabled}
+        >
+          <FileText className="h-3.5 w-3.5 mr-1.5" />
+          {hasNota ? "Nota fiscal ✓" : "Nota fiscal"}
+        </Button>
+      )}
 
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-w-md">

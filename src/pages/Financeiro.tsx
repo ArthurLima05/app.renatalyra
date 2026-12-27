@@ -1302,6 +1302,7 @@ export default function Financeiro() {
                                             patientName={item.clientName}
                                             total={sessions.find(s => s.id === item.sessionId)?.amount ?? item.amount}
                                             hasNota={notasComNota.has(item.sessionId)}
+                                            compact
                                             onEmitida={recarregarNotas}
                                             disabled={!canCreate('financeiro')}
                                             disabledReason="Sem permissão para emitir"
