@@ -88,7 +88,7 @@ export default async function handler(req, res) {
     const dhEvento = `${br.getUTCFullYear()}-${p2(br.getUTCMonth() + 1)}-${p2(br.getUTCDate())}T${p2(br.getUTCHours())}:${p2(br.getUTCMinutes())}:${p2(br.getUTCSeconds())}-03:00`;
     // Teste usa o layout 1.02; produção usa o 1.01 (que ainda tem o número do pedido de registro).
     const v102 = ambiente !== 'producao';
-    const id = `PRE${nota.chave_acesso}101101${v102 ? '' : '001'}`;
+    const id = `PRE${nota.chave_acesso}101101`;
     const xml =
       `<pedRegEvento xmlns="http://www.sped.fazenda.gov.br/nfse" versao="${v102 ? '1.02' : '1.01'}"><infPedReg Id="${id}">` +
       `<tpAmb>${ambiente === 'producao' ? 1 : 2}</tpAmb><verAplic>clinica1.0</verAplic><dhEvento>${dhEvento}</dhEvento>` +
