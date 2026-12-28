@@ -92,7 +92,7 @@ export default async function handler(req, res) {
     const xml =
       `<pedRegEvento xmlns="http://www.sped.fazenda.gov.br/nfse" versao="${v102 ? '1.02' : '1.01'}"><infPedReg Id="${id}">` +
       `<tpAmb>${ambiente === 'producao' ? 1 : 2}</tpAmb><verAplic>clinica1.0</verAplic><dhEvento>${dhEvento}</dhEvento>` +
-      `<CPFAutor>${cpf}</CPFAutor><chNFSe>${nota.chave_acesso}</chNFSe>${v102 ? '' : '<nPedRegEvento>001</nPedRegEvento>'}` +
+      `<CPFAutor>${cpf}</CPFAutor><chNFSe>${nota.chave_acesso}</chNFSe>` +
       `<e101101><xDesc>Cancelamento de NFS-e</xDesc><cMotivo>${cMotivo}</cMotivo><xMotivo>${motivo.slice(0, 255)}</xMotivo></e101101>` +
       `</infPedReg></pedRegEvento>`;
     const xmlAssinado = assinar(xml, keyPem, certPem);
