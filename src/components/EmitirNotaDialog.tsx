@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -45,6 +47,10 @@ export function EmitirNotaDialog({ sessionId, title, patientName, total, disable
   const [notas, setNotas] = useState<NotaRow[]>([]);
   const [duplicada, setDuplicada] = useState(false);
   const [baixando, setBaixando] = useState<string | null>(null);
+  const [cancelando, setCancelando] = useState<NotaRow | null>(null);
+  const [codigo, setCodigo] = useState("1");
+  const [motivo, setMotivo] = useState("");
+  const [enviandoCancel, setEnviandoCancel] = useState(false);
   const [resultado, setResultado] = useState<{ ok: boolean; texto: string } | null>(null);
 
   const carregarNotas = async () => {
@@ -73,6 +79,33 @@ export function EmitirNotaDialog({ sessionId, title, patientName, total, disable
     if (erro) {
       const aviso = erro.startsWith("O PDF oficial");
       toast({ title: aviso ? "PDF do sistema" : "Não foi possível baixar", description: erro, variant: aviso ? "default" : "destructive" });
+    }
+  };
+
+  const cancelarNota = async () => {
+    if (!cancelando) return;
+    setEnviandoCancel(true);
+    try {
+      const { data: sess } = await supabase.auth.getSession();
+      const r = await fetch("/api/nfse-cancelar", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${sess.session?.access_token ?? ""}` },
+        body: JSON.stringify({ notaId: cancelando.id, codigo, motivo }),
+      });
+      const j = await r.json().catch(() => ({}));
+      if (j.ok) {
+        toast({ title: "Nota cancelada" });
+        setCancelando(null);
+        setMotivo("");
+        onEmitida?.();
+        await carregarNotas();
+      } else {
+        toast({ title: "Não foi possível cancelar", description: j.erro || `O servidor respondeu ${r.status} sem detalhes.`, variant: "destructive" });
+      }
+    } catch {
+      toast({ title: "Falha de conexão", variant: "destructive" });
+    } finally {
+      setEnviandoCancel(false);
     }
   };
 
@@ -183,6 +216,7 @@ export function EmitirNotaDialog({ sessionId, title, patientName, total, disable
                               <a href={`https://www.nfse.gov.br/ConsultaPublica/?tpc=1&chave=${n.chave_acesso}`} target="_blank" rel="noreferrer" title="Abrir a nota no portal oficial da NFS-e">Portal</a>
                             </Button>
                           )}
+                          <Button size="sm" variant="ghost" className="h-6 px-2 text-xs text-destructive hover:text-destructive" disabled={disabled} onClick={() => { setCodigo("1"); setMotivo(""); setCancelando(n); }}>Cancelar</Button>
                         </>
                       )}
                     </span>
@@ -197,6 +231,41 @@ export function EmitirNotaDialog({ sessionId, title, patientName, total, disable
             <Button onClick={emitir} disabled={enviando}>
               {enviando && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
               {duplicada ? "Emitir mesmo assim" : "Emitir nota"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={!!cancelando} onOpenChange={(o) => { if (!o) setCancelando(null); }}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Cancelar nota fiscal</DialogTitle>
+            <DialogDescription>
+              {cancelando && `Nota de ${fmtBRL(Number(cancelando.valor))} emitida em ${format(new Date(cancelando.created_at), "dd/MM/yyyy HH:mm")}. O cancelamento é enviado ao governo e não tem volta.`}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3">
+            <div className="space-y-1.5">
+              <Label>Motivo</Label>
+              <Select value={codigo} onValueChange={setCodigo}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="1">Erro na emissão</SelectItem>
+                  <SelectItem value="2">Serviço não prestado</SelectItem>
+                  <SelectItem value="9">Outros</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1.5">
+              <Label>Explique o motivo (mínimo 15 letras)</Label>
+              <Textarea value={motivo} onChange={(e) => setMotivo(e.target.value)} rows={3} />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setCancelando(null)}>Voltar</Button>
+            <Button variant="destructive" onClick={cancelarNota} disabled={enviandoCancel || motivo.trim().length < 15}>
+              {enviandoCancel && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
+              Cancelar nota
             </Button>
           </DialogFooter>
         </DialogContent>
